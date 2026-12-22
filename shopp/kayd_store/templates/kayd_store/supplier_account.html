@@ -1,0 +1,222 @@
+{% extends "kayd_store/base.html" %}
+
+{% block title %}{{ supplier.name }}{% endblock %}
+
+{% block content %}
+  <div class="page-head">
+    <div>
+      <h1>{{ supplier.name }}</h1>
+      <p class="intro">Supplier</p>
+    </div>
+    <div class="page-tools">
+      <a class="button tiny" href="{% url 'kayd_store:supplier_statement' supplier.pk %}">Print statement</a>
+      <a class="button" href="{% url 'kayd_store:purchase_create' %}?supplier={{ supplier.pk }}">Buy stock</a>
+      <a class="button secondary" href="{% url 'kayd_store:supplier_edit' supplier.pk %}">Edit</a>
+    </div>
+  </div>
+
+  <section class="summary summary-4">
+    <article>
+      <span>Opening balance</span>
+      <strong>${{ supplier.opening_balance|floatformat:2 }}</strong>
+    </article>
+    <article>
+      <span>Total purchases</span>
+      <strong>${{ supplier.total_purchases|floatformat:2 }}</strong>
+    </article>
+    <article>
+      <span>Total paid</span>
+      <strong>${{ supplier.total_paid|floatformat:2 }}</strong>
+    </article>
+    <article>
+      <span>Current balance</span>
+      <strong>${{ supplier.current_balance|floatformat:2 }}</strong>
+    </article>
+  </section>
+
+  <div class="account-grid">
+    <section class="account-block">
+      <h2>Details</h2>
+      <p>{{ supplier.phone|default:"No phone" }}</p>
+      <p>{{ supplier.address|default:"No address" }}</p>
+      <p>{{ supplier.email|default:"No email" }}</p>
+      {% if supplier.notes %}<p>{{ supplier.notes }}</p>{% endif %}
+    </section>
+    <section class="account-block">
+      <h2>Latest</h2>
+      <p>
+        Last purchase:
+        {% if supplier.last_purchase %}
+          {{ supplier.last_purchase.purchase_date }} — ${{ supplier.last_purchase.total|floatformat:2 }}
+        {% else %}
+          None yet
+        {% endif %}
+      </p>
+      <p>
+        Last payment:
+        {% if supplier.last_payment %}
+          {{ supplier.last_payment.payment_date }} — ${{ supplier.last_payment.amount|floatformat:2 }}
+        {% else %}
+          None yet
+        {% endif %}
+      </p>
+    </section>
+  </div>
+
+  <section class="history">
+    <h2>Products this supplier brings</h2>
+    <form method="post" class="card form">
+      {% csrf_token %}
+      {{ product_form.products }}
+      <div class="actions">
+        <button type="submit" name="save_products" value="1">Save products</button>
+      </div>
+    </form>
+  </section>
+
+  <section class="history">
+    <h2>Ledger</h2>
+    {% if ledger %}
+      <div class="table-wrap card">
+        <table>
+          <thead>
+            <tr>
+              <th>Date</th>
+              <th>Type</th>
+              <th>Detail</th>
+              <th>Amount</th>
+              <th>Paid</th>
+              <th>Method</th>
+              <th>Balance after</th>
+              <th>File</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for row in ledger %}
+              <tr>
+                <td>{{ row.date }}</td>
+                <td>{{ row.kind }}</td>
+                <td>{{ row.detail }}</td>
+                <td>${{ row.amount|floatformat:2 }}</td>
+                <td>${{ row.amount_paid|floatformat:2 }}</td>
+                <td>{{ row.method|default:"—" }}</td>
+                <td>${{ row.balance_after|floatformat:2 }}</td>
+                <td>
+                  {% if row.file %}
+                    <a href="{{ row.file.url }}" target="_blank" rel="noopener">Open</a>
+                  {% else %}
+                    —
+                  {% endif %}
+                </td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% else %}
+      <section class="card empty"><p>No purchases or payments yet.</p></section>
+    {% endif %}
+  </section>
+
+  <section class="history">
+    <h2>Upload receipt</h2>
+    <form method="post" enctype="multipart/form-data" class="card form" id="receipt-upload">
+      {% csrf_token %}
+      <p class="help">Upload the supplier’s paper receipt for the money you paid, or for goods already on hand.</p>
+      {% include "kayd_store/_fields.html" with form=receipt_form %}
+      <div class="actions">
+        <button type="submit">Upload receipt</button>
+      </div>
+    </form>
+    <script>
+      (function () {
+        const kind = document.getElementById("id_kind");
+        const payment = document.getElementById("id_payment");
+        const purchase = document.getElementById("id_purchase");
+        if (!kind || !payment || !purchase) return;
+        const paymentField = payment.closest(".field");
+        const purchaseField = purchase.closest(".field");
+        function sync() {
+          const paying = kind.value === "payment";
+          paymentField.hidden = !paying;
+          purchaseField.hidden = paying;
+        }
+        kind.addEventListener("change", sync);
+        sync();
+      })();
+    </script>
+  </section>
+
+  <section class="history">
+    <h2>Purchase history</h2>
+    {% if purchases %}
+      <div class="table-wrap card">
+        <table>
+          <thead>
+            <tr>
+              <th>Date</th>
+              <th>Total</th>
+              <th>Paid</th>
+              <th>Balance</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for purchase in purchases %}
+              <tr>
+                <td><a href="{% url 'kayd_store:purchase_detail' purchase.pk %}">{{ purchase.purchase_date }}</a></td>
+                <td>${{ purchase.total|floatformat:2 }}</td>
+                <td>${{ purchase.amount_paid|floatformat:2 }}</td>
+                <td>${{ purchase.balance|floatformat:2 }}</td>
+                <td class="row-actions">
+                  <a href="{% url 'kayd_store:purchase_invoice' purchase.pk %}">Print</a>
+                  {% for receipt in purchase.receipts.all %}
+                    <a href="{{ receipt.file.url }}" target="_blank" rel="noopener">Receipt</a>
+                  {% endfor %}
+                </td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% else %}
+      <section class="card empty"><p>No purchases yet.</p></section>
+    {% endif %}
+  </section>
+
+  <section class="history">
+    <h2>Payment history</h2>
+    {% if payments %}
+      <div class="table-wrap card">
+        <table>
+          <thead>
+            <tr>
+              <th>Date</th>
+              <th>Account</th>
+              <th>Amount</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for payment in payments %}
+              <tr>
+                <td>{{ payment.payment_date }}</td>
+                <td>{{ payment.account.name }}</td>
+                <td>${{ payment.amount|floatformat:2 }}</td>
+                <td class="row-actions">
+                  {% for receipt in payment.receipts.all %}
+                    <a href="{{ receipt.file.url }}" target="_blank" rel="noopener">Receipt</a>
+                  {% empty %}
+                    —
+                  {% endfor %}
+                </td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% else %}
+      <section class="card empty"><p>No payments yet.</p></section>
+    {% endif %}
+  </section>
+{% endblock %}

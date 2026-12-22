@@ -1,0 +1,46 @@
+{% extends "kayd_store/base.html" %}
+
+{% block title %}Suppliers{% endblock %}
+
+{% block content %}
+  <div class="page-head">
+    <div>
+      <h1>Suppliers</h1>
+      <p class="intro">Buy stock here — Save, then Confirm to increase inventory.</p>
+    </div>
+    <a class="button" href="{% url 'kayd_store:supplier_create' %}">Add supplier</a>
+  </div>
+  {% if suppliers %}
+    <div class="vendor-board">
+      {% for supplier in suppliers %}
+        <article class="vendor-card {% cycle 'tone-amber' 'tone-teal' 'tone-violet' %}">
+          <header>
+            <span class="vendor-avatar" aria-hidden="true">{{ supplier.name|slice:":1"|upper }}</span>
+            <div>
+              <h2><a href="{% url 'kayd_store:supplier_account' supplier.pk %}">{{ supplier.name }}</a></h2>
+              <p>{{ supplier.phone|default:"No phone yet" }}</p>
+            </div>
+          </header>
+          <p class="vendor-balance {% if supplier.current_balance > 0 %}is-due{% elif supplier.current_balance < 0 %}is-credit{% else %}is-clear{% endif %}">
+            <span>
+              {% if supplier.current_balance > 0 %}We owe{% elif supplier.current_balance < 0 %}Credit{% else %}Settled{% endif %}
+            </span>
+            <strong>${{ supplier.current_balance|floatformat:2 }}</strong>
+          </p>
+          <footer class="vendor-actions">
+            <a class="button tiny vendor-buy" href="{% url 'kayd_store:purchase_create' %}?supplier={{ supplier.pk }}">Buy stock</a>
+            <a href="{% url 'kayd_store:supplier_account' supplier.pk %}">Open</a>
+            <a href="{% url 'kayd_store:supplier_statement' supplier.pk %}">Print</a>
+            <a href="{% url 'kayd_store:supplier_edit' supplier.pk %}">Edit</a>
+            <form method="post" action="{% url 'kayd_store:supplier_delete' supplier.pk %}" onsubmit="return confirm('Delete this supplier?');">
+              {% csrf_token %}
+              <button type="submit" class="link">Delete</button>
+            </form>
+          </footer>
+        </article>
+      {% endfor %}
+    </div>
+  {% else %}
+    <section class="card empty"><p>No suppliers yet.</p></section>
+  {% endif %}
+{% endblock %}

@@ -1,0 +1,190 @@
+{% extends "kayd_store/base.html" %}
+
+{% block title %}{{ title }}{% endblock %}
+
+{% block content %}
+  <div class="page-head">
+    <h1>{{ title }}</h1>
+  </div>
+  {% if needs_setup %}
+    <section class="card empty">
+      {% if needs_supplier %}
+        <p>Add a supplier before recording a purchase.</p>
+        <a class="button" href="{% url 'kayd_store:supplier_create' %}">Add supplier</a>
+      {% endif %}
+      {% if needs_product %}
+        <p>Add a product before recording a purchase.</p>
+        <a class="button" href="{% url 'kayd_store:product_create' %}">Add product</a>
+      {% endif %}
+    </section>
+  {% else %}
+    <p class="intro">
+      Order products and quantity only. Cost, sell price, and POS update happen when you
+      <strong>receive</strong> the goods. You can still pay a deposit now.
+    </p>
+    <form method="post" class="card form" id="purchase-form">
+      {% csrf_token %}
+      <button type="submit" hidden></button>
+      {% for field in form %}
+        <div class="field">
+          <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+          {{ field }}
+          {% if show_errors %}
+            {% for error in field.errors %}<p class="error">{{ error }}</p>{% endfor %}
+          {% endif %}
+        </div>
+      {% endfor %}
+      {% if show_errors %}
+        {% for error in form.non_field_errors %}<p class="error">{{ error }}</p>{% endfor %}
+      {% endif %}
+
+      <section class="sale-units">
+        <h2>Products</h2>
+        <p class="help">No cost/sell here — enter those on receive. Type first letters to find a product.</p>
+        <div class="field">
+          <label for="purchase-product-filter">Find product</label>
+          <input type="search" id="purchase-product-filter" placeholder="Type first letters…" autocomplete="off">
+        </div>
+        {{ formset.management_form }}
+        {% if show_errors %}
+          {% for error in formset.non_form_errors %}<p class="error">{{ error }}</p>{% endfor %}
+        {% endif %}
+        <div class="purchase-line-head purchase-line-head-simple" aria-hidden="true">
+          <span>Product</span>
+          <span>Qty</span>
+          <span>Unit</span>
+        </div>
+        <div id="purchase-lines">
+          {% for item_form in formset %}
+            <div class="purchase-line purchase-line-simple">
+              {{ item_form.id }}
+              <div>
+                {{ item_form.product }}
+                {% if show_errors %}{% for error in item_form.product.errors %}<p class="error">{{ error }}</p>{% endfor %}{% endif %}
+              </div>
+              <div>
+                {{ item_form.quantity }}
+                {% if show_errors %}{% for error in item_form.quantity.errors %}<p class="error">{{ error }}</p>{% endfor %}{% endif %}
+              </div>
+              <div>
+                {{ item_form.unit }}
+                {% if show_errors %}{% for error in item_form.unit.errors %}<p class="error">{{ error }}</p>{% endfor %}{% endif %}
+              </div>
+              {% if item_form.instance.pk %}
+                <label class="remove">{{ item_form.DELETE }} Remove</label>
+              {% endif %}
+            </div>
+          {% endfor %}
+        </div>
+        <button type="button" class="button secondary" id="add-line">Add product</button>
+      </section>
+
+      <section class="purchase-pay-now">
+        <h2>Pay now (optional deposit)</h2>
+        <p class="help">Pay part now if you want. Full cost is set when you receive.</p>
+        <div class="field">
+          <label for="id_amount_paid_now">Amount paid now ($)</label>
+          <input id="id_amount_paid_now" type="number" name="amount_paid_now" step="0.01" min="0" inputmode="decimal" placeholder="0.00" value="{{ amount_paid_now }}">
+        </div>
+        <div class="field">
+          <label for="id_pay_account">From account</label>
+          <select id="id_pay_account" name="pay_account">
+            <option value="">—</option>
+            {% for account in accounts %}
+              <option value="{{ account.pk }}" {% if pay_account == account.pk|stringformat:"s" %}selected{% endif %}>{{ account.name }}{% if account.phone %} · {{ account.phone }}{% endif %}</option>
+            {% endfor %}
+          </select>
+        </div>
+      </section>
+
+      <div class="actions">
+        <button type="submit">Save order</button>
+        <a class="button secondary" href="{% url 'kayd_store:purchase_list' %}">Cancel</a>
+      </div>
+    </form>
+    {{ products_json|json_script:"purchase-products" }}
+    <script>
+      (function () {
+        const catalog = JSON.parse(document.getElementById("purchase-products").textContent);
+        const rows = document.getElementById("purchase-lines");
+        const totalForms = document.getElementById("id_items-TOTAL_FORMS");
+
+        function findProduct(id) {
+          return catalog.find((row) => String(row.id) === String(id));
+        }
+
+        function unitsFor(product) {
+          const units = [product.stock_unit];
+          if (product.package_unit !== product.stock_unit) units.push(product.package_unit);
+          return units;
+        }
+
+        function fillUnits(row) {
+          const productField = row.querySelector("[name$='-product']");
+          const unitField = row.querySelector("[name$='-unit']");
+          const product = findProduct(productField.value);
+          const previous = unitField.value;
+          unitField.innerHTML = "";
+          if (!product) {
+            const empty = document.createElement("option");
+            empty.value = "";
+            empty.textContent = "—";
+            unitField.appendChild(empty);
+            return;
+          }
+          unitsFor(product).forEach((unit) => {
+            const option = document.createElement("option");
+            option.value = unit;
+            option.textContent = unit;
+            unitField.appendChild(option);
+          });
+          const units = unitsFor(product);
+          unitField.value = units.includes(previous) ? previous : units[0];
+        }
+
+        function bind(row) {
+          const productField = row.querySelector("[name$='-product']");
+          const unitField = row.querySelector("[name$='-unit']");
+          productField.addEventListener("change", () => fillUnits(row));
+          unitField.addEventListener("change", () => fillUnits(row));
+          fillUnits(row);
+        }
+
+        document.getElementById("add-line").addEventListener("click", () => {
+          const index = totalForms.value;
+          const row = rows.querySelector(".purchase-line").cloneNode(true);
+          row.querySelectorAll(".error, .remove").forEach((node) => node.remove());
+          row.querySelectorAll("input, select").forEach((input) => {
+            input.name = input.name.replace(/items-\d+-/, "items-" + index + "-");
+            if (input.id) input.id = input.id.replace(/items-\d+-/, "items-" + index + "-");
+            if (input.type === "checkbox") input.checked = false;
+            else input.value = "";
+          });
+          rows.appendChild(row);
+          totalForms.value = String(Number(index) + 1);
+          bind(row);
+        });
+
+        rows.querySelectorAll(".purchase-line").forEach((row) => bind(row));
+
+        const filterInput = document.getElementById("purchase-product-filter");
+        function filterProductOptions() {
+          const q = (filterInput.value || "").trim().toLowerCase();
+          rows.querySelectorAll("[name$='-product']").forEach((select) => {
+            Array.from(select.options).forEach((option) => {
+              if (!option.value) {
+                option.hidden = false;
+                return;
+              }
+              const label = option.textContent.trim().toLowerCase();
+              option.hidden = q ? !label.startsWith(q) && !label.split(/\s+/).some((part) => part.startsWith(q)) : false;
+            });
+          });
+        }
+        if (filterInput) {
+          filterInput.addEventListener("input", filterProductOptions);
+        }
+      })();
+    </script>
+  {% endif %}
+{% endblock %}

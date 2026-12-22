@@ -1,0 +1,351 @@
+{% extends "kayd_store/base.html" %}
+
+{% block title %}Report · {{ period_label }} · {{ shop_name }}{% endblock %}
+{% block main_class %}reports-main{% endblock %}
+
+{% block content %}
+  <div class="page-head reports-head no-print">
+    <div>
+      <h1>Reports</h1>
+      <p class="intro">Open a statement, or choose a period and print the letter.</p>
+    </div>
+    <button type="button" class="button" onclick="window.print()">Print letter</button>
+  </div>
+
+  <form method="get" class="report-filters card no-print" id="report-filters">
+    <div class="report-period-tabs" role="group" aria-label="Period">
+      <a class="button tiny {% if period == 'daily' %}is-on{% else %}secondary{% endif %}" href="?period=daily">Daily</a>
+      <a class="button tiny {% if period == 'weekly' %}is-on{% else %}secondary{% endif %}" href="?period=weekly">Weekly</a>
+      <a class="button tiny {% if period == 'monthly' %}is-on{% else %}secondary{% endif %}" href="?period=monthly">Monthly</a>
+      <a class="button tiny {% if period == 'yearly' %}is-on{% else %}secondary{% endif %}" href="?period=yearly">Yearly</a>
+      <button type="submit" name="period" value="custom" class="button tiny {% if period == 'custom' %}is-on{% else %}secondary{% endif %}">Custom</button>
+    </div>
+    <div class="report-custom-dates">
+      <div class="field">
+        <label for="report-start">From</label>
+        <input type="date" id="report-start" name="start" value="{{ start|date:'Y-m-d' }}">
+      </div>
+      <div class="field">
+        <label for="report-end">To</label>
+        <input type="date" id="report-end" name="end" value="{{ end|date:'Y-m-d' }}">
+      </div>
+      <button type="submit" name="period" value="custom" class="button">Apply dates</button>
+    </div>
+  </form>
+
+  <article class="report-letter" id="report-letter">
+    <header class="rl-letterhead">
+      <div class="rl-brand">
+        <div class="rl-mark" aria-hidden="true">
+          <svg viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <rect x="10" y="18" width="44" height="28" rx="3" stroke="currentColor" stroke-width="3"/>
+            <path d="M18 18V14h28v4" stroke="currentColor" stroke-width="3"/>
+            <path d="M22 32h20M22 38h12" stroke="currentColor" stroke-width="3" stroke-linecap="round"/>
+            <circle cx="48" cy="46" r="3" fill="currentColor"/>
+          </svg>
+        </div>
+        <div>
+          <p class="rl-shop">{{ shop_name }}</p>
+          {% if shop_phone %}<p class="rl-phone">Tel {{ shop_phone }}</p>{% endif %}
+        </div>
+      </div>
+      <div class="rl-docmeta">
+        <p class="rl-doctype">Business report</p>
+        <p class="rl-period">{{ period_label }}</p>
+        <p class="rl-range">
+          {{ start|date:"j M Y" }}{% if start != end %} – {{ end|date:"j M Y" }}{% endif %}
+        </p>
+        <p class="rl-generated">Printed {{ generated_at|date:"j M Y, H:i" }}</p>
+      </div>
+    </header>
+
+    <div class="rl-rule" aria-hidden="true"></div>
+
+    <section class="rl-summary">
+      <h2 class="rl-section-title">Period summary</h2>
+      <nav class="statement-board no-print" aria-label="Statements">
+        <a class="statement-card" href="{% url 'kayd_store:report_income' %}?{{ report_query }}">
+          <span>dakhliga</span>
+          <strong>Sales, cost of goods sold, expenses</strong>
+        </a>
+        <a class="statement-card" href="{% url 'kayd_store:report_receivable' %}">
+          <span>Lacagta aan customers-ka ku leenahay</span>
+          <strong>Customers iyo maalmaha</strong>
+        </a>
+        <a class="statement-card" href="{% url 'kayd_store:report_payable' %}">
+          <span>Lacagta ay inagu leeyihiin suppliers-ku</span>
+          <strong>Suppliers iyo maalmaha</strong>
+        </a>
+        <a class="statement-card" href="{% url 'kayd_store:report_balance' %}">
+          <span>Balance sheet</span>
+          <strong>What the shop has and owes today</strong>
+        </a>
+        <a class="statement-card" href="{% url 'kayd_store:report_section' 'deposits' %}">
+          <span>Deposit cash</span>
+          <strong>Put in, taken, bought, and what is left</strong>
+        </a>
+      </nav>
+      <div class="rl-summary-grid">
+        <a class="rl-stat" href="{% url 'kayd_store:report_section' 'sales' %}?{{ report_query }}">
+          <span>Sales</span>
+          <strong>${{ sales_total|floatformat:2 }}</strong>
+          <em>{{ sales_count }} charge{{ sales_count|pluralize }} · paid ${{ sales_paid|floatformat:2 }}</em>
+        </a>
+        <a class="rl-stat" href="{% url 'kayd_store:report_section' 'credit' %}?{{ report_query }}">
+          <span>Credit sales</span>
+          <strong>${{ sales_credit|floatformat:2 }}</strong>
+          <em>Still owed from this period</em>
+        </a>
+        <a class="rl-stat" href="{% url 'kayd_store:report_section' 'purchases' %}?{{ report_query }}">
+          <span>Purchases</span>
+          <strong>${{ purchase_total|floatformat:2 }}</strong>
+          <em>{{ purchase_count }} order{{ purchase_count|pluralize }}</em>
+        </a>
+        <a class="rl-stat" href="{% url 'kayd_store:report_section' 'expenses' %}?{{ report_query }}">
+          <span>Expenses</span>
+          <strong>${{ expense_total|floatformat:2 }}</strong>
+          <em>{{ expense_count }} expense{{ expense_count|pluralize }}</em>
+        </a>
+        <a class="rl-stat" href="{% url 'kayd_store:report_section' 'supplier' %}?{{ report_query }}">
+          <span>Supplier paid</span>
+          <strong>${{ supplier_paid_total|floatformat:2 }}</strong>
+          <em>Open the payments</em>
+        </a>
+        <a class="rl-stat" href="{% url 'kayd_store:report_section' 'customer' %}?{{ report_query }}">
+          <span>Customer paid</span>
+          <strong>${{ customer_paid_total|floatformat:2 }}</strong>
+          <em>Open the payments</em>
+        </a>
+        <a class="rl-stat" href="{% url 'kayd_store:report_section' 'daily_cash' %}?{{ report_query }}">
+          <span>Daily cash bill</span>
+          <strong>${{ pill_out_total|floatformat:2 }}</strong>
+          <em>{{ daily_cash_count }} daily bill{{ daily_cash_count|pluralize }} this period</em>
+        </a>
+        <a class="rl-stat rl-stat-net {% if net_cash < 0 %}is-neg{% else %}is-pos{% endif %}" href="{% url 'kayd_store:report_section' 'net' %}?{{ report_query }}">
+          <span>Net cash</span>
+          <strong>${{ net_cash|floatformat:2 }}</strong>
+          <em>Sales, payments, and pill fund, minus money out</em>
+        </a>
+      </div>
+    </section>
+
+    <section class="rl-block">
+      <h2 class="rl-section-title">Accounts</h2>
+      <table class="rl-table">
+        <thead>
+          <tr>
+            <th>Account</th>
+            <th class="num">Money in</th>
+            <th class="num">Money out</th>
+            <th class="num">Net</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for row in account_rows %}
+            <tr>
+              <td>{{ row.account.name }}{% if row.account.phone %} <span class="rl-soft">{{ row.account.phone }}</span>{% endif %}</td>
+              <td class="num">${{ row.in|floatformat:2 }}</td>
+              <td class="num">${{ row.out|floatformat:2 }}</td>
+              <td class="num {% if row.net < 0 %}is-neg{% endif %}">${{ row.net|floatformat:2 }}</td>
+            </tr>
+          {% empty %}
+            <tr><td colspan="4">No accounts.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </section>
+
+    <div class="rl-two">
+      <section class="rl-block">
+        <h2 class="rl-section-title">Top products sold</h2>
+        {% if top_products %}
+          <table class="rl-table">
+            <thead>
+              <tr>
+                <th>Product</th>
+                <th class="num">Qty</th>
+                <th class="num">Sales $</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for row in top_products %}
+                <tr>
+                  <td>{{ row.name }}</td>
+                  <td class="num">{{ row.qty }} {{ row.unit }}</td>
+                  <td class="num">${{ row.revenue|floatformat:2 }}</td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        {% else %}
+          <p class="rl-empty">No product sales in this period.</p>
+        {% endif %}
+      </section>
+
+      <section class="rl-block">
+        <h2 class="rl-section-title">Sales</h2>
+        {% if sales %}
+          <table class="rl-table">
+            <thead>
+              <tr>
+                <th>Date</th>
+                <th>Customer</th>
+                <th class="num">Paid</th>
+                <th class="num">Total</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for sale in sales %}
+                <tr>
+                  <td>{{ sale.sale_date|date:"j M" }}</td>
+                  <td>{% if sale.customer %}{{ sale.customer.name }}{% else %}Walk-in{% endif %}</td>
+                  <td class="num">${{ sale.amount_paid|floatformat:2 }}</td>
+                  <td class="num">${{ sale.total|floatformat:2 }}</td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+          {% if sales_count > sales|length %}
+            <p class="rl-note">Showing latest {{ sales|length }} of {{ sales_count }} sales.</p>
+          {% endif %}
+        {% else %}
+          <p class="rl-empty">No sales in this period.</p>
+        {% endif %}
+      </section>
+    </div>
+
+    <div class="rl-two">
+      <section class="rl-block">
+        <h2 class="rl-section-title">Purchases</h2>
+        {% if purchases or batches %}
+          <table class="rl-table">
+            <thead>
+              <tr>
+                <th>Date</th>
+                <th>Supplier</th>
+                <th class="num">Total</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for purchase in purchases %}
+                <tr>
+                  <td>{{ purchase.purchase_date|date:"j M" }}</td>
+                  <td>{{ purchase.supplier.name }}</td>
+                  <td class="num">${{ purchase.total|floatformat:2 }}</td>
+                </tr>
+              {% endfor %}
+              {% for batch in batches %}
+                <tr>
+                  <td>{{ batch.purchased_on|date:"j M" }}</td>
+                  <td>{{ batch.supplier.name }} · {{ batch.product.name }}</td>
+                  <td class="num">${{ batch.line_total|floatformat:2 }}</td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        {% else %}
+          <p class="rl-empty">No purchases in this period.</p>
+        {% endif %}
+      </section>
+
+      <section class="rl-block">
+        <h2 class="rl-section-title">Expenses</h2>
+        {% if expenses %}
+          <table class="rl-table">
+            <thead>
+              <tr>
+                <th>Date</th>
+                <th>Description</th>
+                <th>Account</th>
+                <th class="num">Amount</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for expense in expenses %}
+                <tr>
+                  <td>{{ expense.expense_date|date:"j M" }}</td>
+                  <td>{{ expense.description }}</td>
+                  <td>{{ expense.account.name }}</td>
+                  <td class="num">${{ expense.amount|floatformat:2 }}</td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        {% else %}
+          <p class="rl-empty">No expenses in this period.</p>
+        {% endif %}
+      </section>
+    </div>
+
+    <div class="rl-two">
+      <section class="rl-block">
+        <h2 class="rl-section-title">Supplier payments</h2>
+        {% if supplier_payments %}
+          <table class="rl-table">
+            <thead>
+              <tr>
+                <th>Date</th>
+                <th>Supplier</th>
+                <th>Account</th>
+                <th class="num">Amount</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for pay in supplier_payments %}
+                <tr>
+                  <td>{{ pay.payment_date|date:"j M" }}</td>
+                  <td>{{ pay.supplier.name }}</td>
+                  <td>{{ pay.account.name }}</td>
+                  <td class="num">${{ pay.amount|floatformat:2 }}</td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        {% else %}
+          <p class="rl-empty">No supplier payments in this period.</p>
+        {% endif %}
+      </section>
+
+      <section class="rl-block">
+        <h2 class="rl-section-title">Customer payments</h2>
+        {% if customer_payments %}
+          <table class="rl-table">
+            <thead>
+              <tr>
+                <th>Date</th>
+                <th>Customer</th>
+                <th>Account</th>
+                <th class="num">Amount</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for pay in customer_payments %}
+                <tr>
+                  <td>{{ pay.payment_date|date:"j M" }}</td>
+                  <td>{{ pay.customer.name }}</td>
+                  <td>{{ pay.account.name }}</td>
+                  <td class="num">${{ pay.amount|floatformat:2 }}</td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        {% else %}
+          <p class="rl-empty">No customer payments in this period.</p>
+        {% endif %}
+      </section>
+    </div>
+
+    <footer class="rl-footer">
+      <div class="rl-sign">
+        <span>Prepared by</span>
+        <div class="rl-sign-line"></div>
+      </div>
+      <div class="rl-sign">
+        <span>Reviewed by</span>
+        <div class="rl-sign-line"></div>
+      </div>
+      <p class="rl-thanks">{{ shop_name }} · Confidential shop report</p>
+      <p class="rl-dev">Developed by <strong>Samotech</strong></p>
+    </footer>
+  </article>
+{% endblock %}

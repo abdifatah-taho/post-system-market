@@ -1,0 +1,93 @@
+{% extends "kayd_store/base.html" %}
+
+{% block title %}Sale #{{ sale.pk }}{% endblock %}
+
+{% block content %}
+  <div class="page-head">
+    <div>
+      <h1>
+        {% if sale.customer %}{{ sale.customer.name }}{% else %}Walk-in{% endif %}
+      </h1>
+      <p class="intro">{{ sale.sale_date }} · {{ sale.payment_label }}{% if sale.delivered_by %} · Delivered by {{ sale.delivered_by }}{% endif %}</p>
+    </div>
+    <div class="page-tools">
+      <a class="button tiny" href="{% url 'kayd_store:pos_edit' sale.pk %}">Edit</a>
+      <a class="button tiny" href="{% url 'kayd_store:pos_invoice' sale.pk %}">Print invoice</a>
+      <a class="button tiny" href="{% url 'kayd_store:sale_list' %}">All sales</a>
+      <a class="button tiny" href="{% url 'kayd_store:pos' %}">POS</a>
+      <form method="post" action="{% url 'kayd_store:pos_delete' sale.pk %}" onsubmit="return confirm('Remove this charge and put the stock back?');">
+        {% csrf_token %}
+        <button type="submit" class="button secondary">Delete</button>
+      </form>
+    </div>
+  </div>
+
+  <section class="summary summary-4">
+    {% if sale.customer %}
+      <article>
+        <span>Previous balance</span>
+        <strong>${{ previous_balance|floatformat:2 }}</strong>
+      </article>
+    {% endif %}
+    <article>
+      <span>This sale</span>
+      <strong>${{ sale.total|floatformat:2 }}</strong>
+      {% if sale.discount %}
+        <p class="help" style="margin:0.35rem 0 0">Discount ${{ sale.discount|floatformat:2 }}</p>
+      {% endif %}
+    </article>
+    <article>
+      <span>Paid now</span>
+      <strong>${{ sale.amount_paid|floatformat:2 }}</strong>
+    </article>
+    <article>
+      <span>Due this sale</span>
+      <strong>${{ sale.due|floatformat:2 }}</strong>
+    </article>
+  </section>
+  <section class="summary summary-1" style="margin-top:0.75rem">
+    <article>
+      <span>Account balance due</span>
+      <strong>${{ balance_due|floatformat:2 }}</strong>
+      <p class="help" style="margin:0.35rem 0 0">Previous {{ previous_balance|floatformat:2 }} + this due {{ sale.due|floatformat:2 }}</p>
+    </article>
+  </section>
+
+  <form method="post" action="{% url 'kayd_store:pos_return' sale.pk %}">
+    {% csrf_token %}
+    <div class="table-wrap card">
+      <table>
+        <thead>
+          <tr>
+            <th>Product</th>
+            <th>Sold</th>
+            <th>Price</th>
+            <th>Total</th>
+            <th>Return</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for item in sale.items.all %}
+            <tr>
+              <td>{{ item.product.name }}</td>
+              <td>{{ item.sold_label }}</td>
+              <td>${{ item.unit_price|floatformat:2 }}</td>
+              <td>${{ item.line_total|floatformat:2 }}</td>
+              <td>
+                <input type="number" name="return-{{ item.pk }}" min="0" max="{{ item.count }}" step="0.001" placeholder="0" aria-label="Return {{ item.product.name }}">
+              </td>
+            </tr>
+          {% empty %}
+            <tr><td colspan="5">Nothing left on this receipt.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% if sale.items.all %}
+      <div class="actions">
+        <button type="submit">Return selected</button>
+      </div>
+      <p class="help">Returned goods go back to stock. The money goes back to the account that was paid.</p>
+    {% endif %}
+  </form>
+{% endblock %}

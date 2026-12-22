@@ -1,0 +1,28 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Sign up · Kayd Store</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&family=Sora:wght@500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="{% static 'kayd_store/shop.css' %}?v=37">
+</head>
+<body class="login-body">
+  <main class="login-wrap">
+    <form method="post" class="card login-card">
+      {% csrf_token %}
+      <h1>Kayd Store</h1>
+      <p class="intro">Create an account to open the shop.</p>
+      {% include "kayd_store/_fields.html" %}
+      <div class="actions">
+        <button type="submit">Sign up</button>
+      </div>
+      <p class="login-switch">Already have an account? <a href="{% url 'kayd_store:login' %}">Log in</a></p>
+    </form>
+    <p class="login-credit">Developed by <strong>Samotech</strong></p>
+  </main>
+</body>
+</html>

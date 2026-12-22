@@ -1,0 +1,141 @@
+{% extends "kayd_store/base.html" %}
+{% load shop_money %}
+
+{% block title %}Products{% endblock %}
+{% block main_class %}catalog-main{% endblock %}
+
+{% block content %}
+  <section class="catalog">
+    <header class="catalog-head">
+      <div class="catalog-title">
+        <p class="catalog-kicker">Catalog</p>
+        <h1>Products</h1>
+        <p class="intro">Each product has its own unit. Sugar can be kg. Oil and shampoo can be liters.</p>
+      </div>
+      <div class="catalog-actions">
+        <a class="button tiny" href="{% url 'kayd_store:category_list' %}">Categories</a>
+        <a class="button tiny" href="{% url 'kayd_store:subcategory_list' %}">Subcategories</a>
+        <a class="button catalog-add" href="{% url 'kayd_store:product_create' %}">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+          Ku dar alaab
+        </a>
+      </div>
+    </header>
+
+    <form method="get" class="catalog-bar" role="search">
+      <label class="catalog-find">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/></svg>
+        <span class="sr-only">Search products</span>
+        <input type="search" name="q" value="{{ query }}" placeholder="Type first letters…" autocomplete="off">
+      </label>
+      <button type="submit">Search</button>
+      {% if query %}
+        <a class="catalog-clear" href="{% url 'kayd_store:product_list' %}">Clear</a>
+      {% endif %}
+      <p class="catalog-count">
+        {% if products %}
+          {{ products|length }} product{{ products|length|pluralize }}
+        {% elif query %}
+          No matches
+        {% else %}
+          Empty catalog
+        {% endif %}
+      </p>
+    </form>
+
+    {% if products %}
+      <div class="table-wrap card catalog-sheet">
+        <table class="catalog-table">
+          <thead>
+            <tr>
+              <th>Product</th>
+              <th>Brand</th>
+              <th>Category</th>
+              <th>Buy unit</th>
+              <th>Sell sizes</th>
+              <th>Stock</th>
+              <th>Buy cost</th>
+              <th><span class="sr-only">Actions</span></th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for product in products %}
+              <tr class="{% if product.is_low_stock %}is-low{% elif not product.stock_on_hand %}is-out{% endif %}">
+                <td>
+                  <div class="product-id">
+                    <span class="product-mark" aria-hidden="true">{{ product.name|slice:":1"|upper }}</span>
+                    <div>
+                      <a class="product-name" href="{% url 'kayd_store:product_edit' product.pk %}">{{ product.name }}</a>
+                      {% if product.size_variant %}
+                        <span class="variant-chip">{{ product.size_variant }}</span>
+                      {% endif %}
+                    </div>
+                  </div>
+                </td>
+                <td class="brand-cell">
+                  {% if product.brand %}{{ product.brand }}{% else %}<span class="quiet">—</span>{% endif %}
+                </td>
+                <td>
+                  <div class="cat-stack">
+                    <span>{{ product.category.name }}</span>
+                    {% if product.subcategory %}<em>{{ product.subcategory.name }}</em>{% endif %}
+                  </div>
+                </td>
+                <td><span class="unit-chip">{{ product.package_equation }}</span></td>
+                <td class="sell-cell">
+                  {% if product.sale_units.all %}
+                    <ul class="price-pills">
+                      {% for unit in product.sale_units.all %}
+                        <li>
+                          <span>{{ unit.quantity|trim }} {{ product.stock_unit }}</span>
+                          {% if unit.selling_price %}<b>${{ unit.selling_price|trim }}</b>{% endif %}
+                        </li>
+                      {% endfor %}
+                    </ul>
+                  {% else %}
+                    <span class="quiet">—</span>
+                  {% endif %}
+                  <span class="sr-only">{{ product.sell_units_label }}</span>
+                </td>
+                <td class="stock-cell">
+                  <p class="stock-figure{% if product.is_low_stock %} is-low{% elif not product.stock_on_hand %} is-out{% endif %}">{{ product.stock_label }}</p>
+                  {% if product.stock_sizes.all %}
+                    <ul class="size-stock">
+                      {% for size in product.stock_sizes.all %}
+                        <li>
+                          <b>{{ size.label }}</b>
+                          <span>{{ size.stock_on_hand|trim }} {{ product.stock_unit }}</span>
+                          {% if size.selling_price %}<em>${{ size.selling_price|trim }}</em>{% endif %}
+                        </li>
+                      {% endfor %}
+                    </ul>
+                  {% endif %}
+                  {% include "kayd_store/includes/stock_lots.html" %}
+                </td>
+                <td class="cost-cell">{{ product.buy_cost|money }}</td>
+                <td class="row-actions">
+                  <a href="{% url 'kayd_store:product_edit' product.pk %}">Edit</a>
+                  <form method="post" action="{% url 'kayd_store:product_delete' product.pk %}" onsubmit="return confirm('Delete this product?');">
+                    {% csrf_token %}
+                    <button type="submit" class="link">Delete</button>
+                  </form>
+                </td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% else %}
+      <section class="card catalog-empty">
+        <span class="catalog-empty-mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24"><path d="m12 3 8 4.5v9L12 21l-8-4.5v-9L12 3z"/><path d="m4.5 8 7.5 4 7.5-4"/><path d="M12 12v9"/></svg>
+        </span>
+        <h2>{% if query %}Nothing matches that search{% else %}No products yet{% endif %}</h2>
+        <p>{% if query %}No products match that search.{% else %}Add the first item with its unit, sell sizes, and buy cost.{% endif %}</p>
+        {% if not query %}
+          <a class="button" href="{% url 'kayd_store:product_create' %}">Ku dar alaab</a>
+        {% endif %}
+      </section>
+    {% endif %}
+  </section>
+{% endblock %}

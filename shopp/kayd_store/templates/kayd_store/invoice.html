@@ -1,0 +1,207 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Invoice #{{ sale.pk }} · {{ shop_name }}</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Libre+Baskerville:ital,wght@0,400;0,700;1,400&family=Source+Sans+3:wght@400;600;700&display=swap" rel="stylesheet">
+  {% include "kayd_store/includes/sheet_style.html" %}
+
+</head>
+<body>
+  <div class="toolbar">
+    <a href="{% url 'kayd_store:pos' %}" id="invoice-new-sale">New sale</a>
+    <a href="{% url 'kayd_store:pos_detail' sale.pk %}">Sale details</a>
+    <button type="button" class="primary" onclick="window.print()">Print invoice</button>
+  </div>
+
+  <div class="pad">
+    <div class="pad-staples" aria-hidden="true"><span></span><span></span></div>
+    <article class="sheet">
+      <div class="top-row">
+        <div class="logo-mark" aria-hidden="true">
+          <svg viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <rect x="10" y="18" width="44" height="28" rx="3" stroke="currentColor" stroke-width="3"/>
+            <path d="M18 18V14h28v4" stroke="currentColor" stroke-width="3"/>
+            <path d="M22 32h20M22 38h12" stroke="currentColor" stroke-width="3" stroke-linecap="round"/>
+            <circle cx="48" cy="46" r="3" fill="currentColor"/>
+          </svg>
+        </div>
+        {% if shop_phone %}
+          <a class="tel-line" href="https://wa.me/{{ shop_phone|cut:'+'|cut:' '|cut:'-' }}">
+            <span class="wa" aria-hidden="true">
+              <svg viewBox="0 0 24 24"><path d="M20.5 3.5A11 11 0 0 0 3.2 17.7L2 22l4.4-1.2A11 11 0 1 0 20.5 3.5zm-8.6 17a9.1 9.1 0 0 1-4.6-1.3l-.3-.2-2.6.7.7-2.5-.2-.3a9.1 9.1 0 1 1 7 3.6zm5-6.8c-.3-.1-1.6-.8-1.8-.9s-.4-.1-.6.1-.7.9-.8 1-.3.2-.6.1a7.4 7.4 0 0 1-2.2-1.4 8.2 8.2 0 0 1-1.5-1.9c-.2-.3 0-.4.1-.6l.4-.5.3-.4c.1-.2 0-.3 0-.5l-.8-2c-.2-.5-.4-.4-.6-.4h-.5c-.2 0-.5.1-.7.3s-1 1-1 2.4 1 2.8 1.2 3a11.7 11.7 0 0 0 4.5 4c.6.3 1.1.4 1.5.5.6.2 1.2.2 1.6.1.5-.1 1.6-.7 1.8-1.3s.2-1.2.2-1.3-.2-.2-.5-.3z"/></svg>
+            </span>
+            {{ shop_phone }}
+          </a>
+        {% endif %}
+      </div>
+
+      <header class="shop-block">
+        <h1>{{ shop_name }}</h1>
+        {% if pay_accounts %}
+          <div class="pay-strip">
+            {% for account in pay_accounts %}
+              <span>{{ account.name }}: {{ account.phone }}</span>
+            {% endfor %}
+          </div>
+        {% endif %}
+      </header>
+
+      <div class="meta-row">
+        <div class="meta-box">
+          <span class="lbl">No.</span>
+          <span class="val">{{ sale.pk }}</span>
+        </div>
+        <h2 class="invoice-title">INVOICE</h2>
+        <div class="meta-box date">
+          <span class="lbl">Date</span>
+          <span class="val">{{ sale.sale_date }}</span>
+        </div>
+      </div>
+
+      <section class="party">
+        <div class="party-line">
+          <span>Name</span>
+          <span class="dots">
+            {% if sale.customer %}{{ sale.customer.name }}{% else %}Walk-in customer{% endif %}
+          </span>
+        </div>
+        <div class="party-line two">
+          <span>Address</span>
+          <span class="dots">{% if sale.customer %}{{ sale.customer.address|default:"" }}{% endif %}</span>
+          <span class="mo-lbl">Mo.</span>
+          <span class="dots mo-val">{% if sale.customer %}{{ sale.customer.phone|default:"" }}{% endif %}</span>
+        </div>
+        {% if sale.delivered_by %}
+          <div class="party-line">
+            <span>Delivered by</span>
+            <span class="dots">{{ sale.delivered_by }}</span>
+          </div>
+        {% endif %}
+      </section>
+
+      <table class="items">
+        <thead>
+          <tr>
+            <th class="col-no">No.</th>
+            <th class="col-part">Particulars</th>
+            <th class="col-qty">Qty.</th>
+            <th class="col-rate">Rate</th>
+            <th class="col-amt">Amount</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for item in sale.items.all %}
+            <tr>
+              <td class="c">{{ forloop.counter }}</td>
+              <td class="part">
+                {{ item.product.name }}
+                <small>{{ item.sold_label }}</small>
+              </td>
+              <td class="c">{{ item.count|floatformat:-3 }}</td>
+              <td class="r">{{ currency_symbol }}{{ item.unit_price|floatformat:2 }}</td>
+              <td class="r">{{ currency_symbol }}{{ item.line_total|floatformat:2 }}</td>
+            </tr>
+          {% endfor %}
+          {% for _ in blank_rows %}
+            <tr class="blank"><td></td><td></td><td></td><td></td><td></td></tr>
+          {% endfor %}
+          <tr class="foot-row">
+            <td colspan="3" class="foot-notes">
+              {% if sale.notes %}{{ sale.notes }}{% else %}{{ sale.payment_label }}{% endif %}
+            </td>
+            <td colspan="2">
+              <div class="foot-total">
+                {% if sale.discount %}
+                  <div class="total-label">Discount</div>
+                  <div class="total-value">−{{ currency_symbol }}{{ sale.discount|floatformat:2 }}</div>
+                {% endif %}
+                <div class="total-label">Total</div>
+                <div class="total-value">{{ currency_symbol }}{{ sale.total|floatformat:2 }}</div>
+              </div>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+
+      <div class="ledger">
+        <div class="pay-box">
+          <strong>Pay to</strong>
+          {% if pay_accounts %}
+            <ul>
+              {% for account in pay_accounts %}
+                <li><span>{{ account.name }}</span><span>{{ account.phone }}</span></li>
+              {% endfor %}
+            </ul>
+          {% else %}
+            <p style="margin:0;color:var(--muted)">Set Saad / eDahab numbers in Settings.</p>
+          {% endif %}
+          {% if shop_phone %}
+            <p style="margin:0.45rem 0 0;color:var(--muted)">Tel: {{ shop_phone }}</p>
+          {% endif %}
+        </div>
+        <table class="sums">
+          {% if sale.customer %}
+            <tr>
+              <td>{% if previous_balance < 0 %}Previous credit{% else %}Previous balance{% endif %}</td>
+              <td>{% if previous_balance < 0 %}{{ currency_symbol }}{{ previous_balance|floatformat:2|cut:"-" }}{% else %}{{ currency_symbol }}{{ previous_balance|floatformat:2 }}{% endif %}</td>
+            </tr>
+          {% endif %}
+          <tr>
+            <td>+ This invoice</td>
+            <td>{{ currency_symbol }}{{ sale.total|floatformat:2 }}</td>
+          </tr>
+          <tr>
+            <td>Payment</td>
+            <td>{{ sale.payment_label }}</td>
+          </tr>
+          <tr>
+            <td>− Paid now</td>
+            <td>−{{ currency_symbol }}{{ sale.amount_paid|floatformat:2 }}</td>
+          </tr>
+          <tr>
+            <td>Due this invoice</td>
+            <td>{{ currency_symbol }}{{ sale.due|floatformat:2 }}</td>
+          </tr>
+          <tr class="grand">
+            <td>{% if balance_due < 0 %}Account credit{% else %}Account balance due{% endif %}</td>
+            <td>{% if balance_due < 0 %}{{ currency_symbol }}{{ balance_due|floatformat:2|cut:"-" }}{% else %}{{ currency_symbol }}{{ balance_due|floatformat:2 }}{% endif %}</td>
+          </tr>
+        </table>
+      </div>
+
+      <footer class="bottom">
+        <span>Thank you for your business</span>
+        <span class="shop">{{ shop_name }}</span>
+      </footer>
+      <p class="dev-credit">Developed by <strong>Samotech</strong></p>
+    </article>
+  </div>
+
+  <script>
+    (function () {
+      var params = new URLSearchParams(window.location.search);
+      var posUrl = "{% url 'kayd_store:pos' %}";
+      function backToEmptyPos() {
+        window.location.replace(posUrl);
+      }
+      var newSale = document.getElementById("invoice-new-sale");
+      if (newSale) {
+        newSale.addEventListener("click", function (event) {
+          event.preventDefault();
+          backToEmptyPos();
+        });
+      }
+      if (params.get("print") === "1") {
+        window.addEventListener("afterprint", function () {
+          if (params.get("next") === "pos") backToEmptyPos();
+        });
+        setTimeout(function () { window.print(); }, 280);
+      }
+    })();
+  </script>
+</body>
+</html>

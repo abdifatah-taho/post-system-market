@@ -1,0 +1,165 @@
+{% extends "kayd_store/base.html" %}
+
+{% block title %}Settings{% endblock %}
+
+{% block content %}
+  <div class="page-head">
+    <div>
+      <h1>Settings</h1>
+      <p class="intro">Shop name, telephone, and Saad / eDahab numbers for invoices.</p>
+    </div>
+    {% if can_manage_users %}
+    <div class="page-tools">
+      <a class="button" href="{% url 'kayd_store:settings_users' %}">Users</a>
+    </div>
+    {% endif %}
+  </div>
+
+  <section class="settings-pay card">
+    <div class="settings-pay-head">
+      <div>
+        <h2>Shop &amp; payment numbers</h2>
+        <p class="help">These appear on every printed invoice.</p>
+      </div>
+    </div>
+    <form method="post" class="settings-pay-form">
+      {% csrf_token %}
+      {% if payment_form.non_field_errors %}
+        <div class="form-errors">{{ payment_form.non_field_errors }}</div>
+      {% endif %}
+      <div class="settings-pay-grid settings-pay-grid-2">
+        {% for field in payment_form %}
+          {% if field.name == "shop_name" or field.name == "shop_phone" %}
+            <div class="field">
+              <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+              {{ field }}
+              {% if field.help_text %}<p class="help">{{ field.help_text }}</p>{% endif %}
+              {% for error in field.errors %}<p class="error">{{ error }}</p>{% endfor %}
+            </div>
+          {% endif %}
+        {% endfor %}
+      </div>
+      <div class="settings-pay-grid">
+        {% for field in payment_form %}
+          {% if field.name != "shop_name" and field.name != "shop_phone" %}
+            <div class="field">
+              <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+              {{ field }}
+              {% if field.help_text %}<p class="help">{{ field.help_text }}</p>{% endif %}
+              {% for error in field.errors %}<p class="error">{{ error }}</p>{% endfor %}
+            </div>
+          {% endif %}
+        {% endfor %}
+      </div>
+      <div class="actions">
+        <button type="submit">Save</button>
+      </div>
+    </form>
+  </section>
+
+  <section class="settings-pay card">
+    <div class="settings-pay-head">
+      <div>
+        <h2>Bring in your lists</h2>
+        <p class="help">
+          Download one sample, replace the example rows with your own, then upload.
+          Do customers, suppliers, and products as three separate files.
+          A name already in the shop is skipped, so upload each file once.
+        </p>
+      </div>
+    </div>
+    <div class="import-grid">
+      <article class="import-card">
+        <h3>Customers</h3>
+        <p class="help">Name, phone, walk or account, and what they already owed.</p>
+        <div class="import-actions">
+          <a class="button tiny secondary" href="{% url 'kayd_store:settings_sample' 'customers' %}">Download sample</a>
+        </div>
+        <form method="post" action="{% url 'kayd_store:settings_import' 'customers' %}" enctype="multipart/form-data">
+          {% csrf_token %}
+          <input type="file" name="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" required>
+          <button type="submit" class="button tiny">Upload customers</button>
+        </form>
+      </article>
+      <article class="import-card">
+        <h3>Suppliers</h3>
+        <p class="help">Name, phone, address, and email.</p>
+        <div class="import-actions">
+          <a class="button tiny secondary" href="{% url 'kayd_store:settings_sample' 'suppliers' %}">Download sample</a>
+        </div>
+        <form method="post" action="{% url 'kayd_store:settings_import' 'suppliers' %}" enctype="multipart/form-data">
+          {% csrf_token %}
+          <input type="file" name="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" required>
+          <button type="submit" class="button tiny">Upload suppliers</button>
+        </form>
+      </article>
+      <article class="import-card">
+        <h3>Products</h3>
+        <p class="help">Name, category, package, and prices. Stock quantity is added later from Purchases.</p>
+        <div class="import-actions">
+          <a class="button tiny secondary" href="{% url 'kayd_store:settings_sample' 'products' %}">Download sample</a>
+        </div>
+        <form method="post" action="{% url 'kayd_store:settings_import' 'products' %}" enctype="multipart/form-data">
+          {% csrf_token %}
+          <input type="file" name="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" required>
+          <button type="submit" class="button tiny">Upload products</button>
+        </form>
+      </article>
+    </div>
+  </section>
+
+  <section class="settings-grid">
+    <article class="settings-card">
+      <h2>People</h2>
+      <p class="help">Buyers and suppliers.</p>
+      <ul class="settings-links">
+        <li>
+          <a href="{% url 'kayd_store:customer_list' %}">Customers</a>
+          <span>{{ counts.customers }}</span>
+        </li>
+        <li>
+          <a href="{% url 'kayd_store:supplier_list' %}">Suppliers</a>
+          <span>{{ counts.suppliers }}</span>
+        </li>
+      </ul>
+      <div class="settings-actions">
+        <a class="button tiny" href="{% url 'kayd_store:customer_create' %}">Add customer</a>
+        <a class="button tiny secondary" href="{% url 'kayd_store:supplier_create' %}">Add supplier</a>
+      </div>
+    </article>
+
+    <article class="settings-card">
+      <h2>Stock</h2>
+      <p class="help">Products and purchases.</p>
+      <ul class="settings-links">
+        <li>
+          <a href="{% url 'kayd_store:product_list' %}">Products</a>
+          <span>{{ counts.products }}</span>
+        </li>
+        <li><a href="{% url 'kayd_store:category_list' %}">Categories</a></li>
+        <li><a href="{% url 'kayd_store:inventory_list' %}">Inventory</a></li>
+        <li><a href="{% url 'kayd_store:purchase_list' %}">Purchases</a></li>
+      </ul>
+    </article>
+
+    <article class="settings-card">
+      <h2>Money</h2>
+      <p class="help">Accounts and costs.</p>
+      <ul class="settings-links">
+        <li><a href="{% url 'kayd_store:account_list' %}">Accounts</a></li>
+        <li>
+          <a href="{% url 'kayd_store:expense_list' %}">Expenses</a>
+          <span>{{ counts.expenses }}</span>
+        </li>
+        {% for account in accounts %}
+          <li>
+            <a href="{% url 'kayd_store:account_detail' account.pk %}">{{ account.name }}</a>
+            <span>{% if account.phone %}{{ account.phone }}{% else %}${{ account.balance|floatformat:2 }}{% endif %}</span>
+          </li>
+        {% endfor %}
+      </ul>
+    </article>
+  </section>
+
+  <p class="settings-credit">Kayd Store · Developed by <strong>Samotech</strong></p>
+{% endblock %}

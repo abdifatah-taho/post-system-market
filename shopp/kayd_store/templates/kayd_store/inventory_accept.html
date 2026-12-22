@@ -1,0 +1,251 @@
+{% extends "kayd_store/base.html" %}
+{% load shop_money %}
+
+{% block title %}Accept stock{% endblock %}
+
+{% block content %}
+  <div class="page-head">
+    <div>
+      <h1>{{ purchase.supplier.name|default:"No supplier" }}</h1>
+      <p class="intro">{{ purchase.purchase_date }} · {{ purchase.get_status_display }} · Accept stock / Aqbal kaydka</p>
+    </div>
+    <div class="page-tools">
+      <a class="button tiny secondary" href="{% url 'kayd_store:inventory_list' %}">Inventory</a>
+      <a class="button tiny" href="{% url 'kayd_store:purchase_detail' purchase.pk %}">Bill / Biilka</a>
+    </div>
+  </div>
+
+  {% if not purchase.supplier %}
+    <section class="card empty">
+      <p>Choose a supplier on the bill before accepting these goods.</p>
+      <a class="button" href="{% url 'kayd_store:purchase_edit' purchase.pk %}">Choose supplier</a>
+    </section>
+  {% elif purchase.status == "received" %}
+    <section class="card empty">
+      <p>This order is already in stock.</p>
+      <a class="button" href="{% url 'kayd_store:inventory_list' %}">Back to inventory</a>
+    </section>
+  {% else %}
+    <form method="post" action="{% url 'kayd_store:purchase_receive' purchase.pk %}" class="card form" id="receive-form">
+      {% csrf_token %}
+      <h2>Accept goods / Aqbal alaabta</h2>
+      <p class="help">
+        Increase stock, update the sale size, cost, and selling price here.
+        Payment stays on the purchase bill.
+        / Halkan kordhi stock, cusboonaysii cabbirka iibka, cost, iyo qiimaha iibka. Lacagtu waxay ku hartaa biilka.
+      </p>
+
+      {% for item in purchase.items.all %}
+        {% if item.remaining > 0 %}
+          {% with product=item.product %}
+          <fieldset class="receive-line" data-receive-line>
+            <legend>{{ product.name }} — still {{ item.remaining|trim }} {{ item.unit }}</legend>
+            {% if product.stock_sizes.all %}
+              <div class="field">
+                <label for="stock-size-{{ item.pk }}">Size you are buying (optional) / Cabbirka aad soo iibsanayso (ikhtiyaari)</label>
+                <select id="stock-size-{{ item.pk }}" name="stock-size-{{ item.pk }}">
+                  <option value="">Choose a size / Dooro cabbirka</option>
+                  {% for size in product.stock_sizes.all %}
+                    <option value="{{ size.pk }}" {% if item.stock_size_id == size.pk %}selected{% endif %}>
+                      {{ size.label }} · {{ size.stock_on_hand|trim }} {{ product.stock_unit }}{% if size.pieces_per_carton > 1 %} · {{ size.pieces_per_carton }}/carton{% endif %}{% if size.selling_price %} · ${{ size.selling_price|floatformat:2 }}{% endif %}
+                    </option>
+                  {% endfor %}
+                </select>
+                  <p class="help">Choosing a size increases that size. Leaving it empty increases the product total. / Haddii aad doorato, stock-ka cabbirkaas ayaa kordha.</p>
+                </div>
+                <div class="field">
+                  <label for="receive-carton-{{ item.pk }}">Carton you received / Kartoonka aad soo iibsatay</label>
+                  <select id="receive-carton-{{ item.pk }}" name="receive-carton-{{ item.pk }}">
+                    <option value="">Same as the only carton, or bottles</option>
+                    {% for size in product.stock_sizes.all %}
+                      {% for carton in size.cartons.all %}
+                        <option value="{{ carton.pk }}">{{ size.label }} · {{ carton.pieces }} pcs · ${{ carton.price|floatformat:2 }}</option>
+                      {% endfor %}
+                    {% endfor %}
+                  </select>
+                  <p class="help">Pick 5 or 10 when this size has more than one carton. / Haddii kartoonku kala duwan yahay, dooro 5 ama 10.</p>
+                </div>
+                <div class="field">
+                  <label for="stock-size-price-{{ item.pk }}">Price of this size (optional) / Qiimaha cabbirkan (ikhtiyaari)</label>
+                  <input id="stock-size-price-{{ item.pk }}" type="number" name="stock-size-price-{{ item.pk }}" step="0.01" min="0" placeholder="Leave blank to keep the saved price" inputmode="decimal">
+                  <p class="help">Price of one piece of the size you chose. / Qiimaha hal xabo oo cabbirkaas ah.</p>
+                </div>
+              {% endif %}
+            <div class="field">
+              <label for="expiry-{{ item.pk }}">Expiry date (optional) / Taariikhda dhacaya (ikhtiyaari)</label>
+              <input id="expiry-{{ item.pk }}" type="date" name="expiry-{{ item.pk }}">
+              <p class="help">Leave blank if this stock has no date. A different date is kept as its own quantity. / Taariikh kala duwan waa la kala hayaa.</p>
+            </div>
+
+            <details class="product-fetch" open>
+              <summary>Edit product / Wax ka beddel alaabta</summary>
+              <p class="help preview-eq" data-preview>
+                {{ product.package_equation }}
+                {% if product.sell_units_label %} · Sell: {{ product.sell_units_label }}{% endif %}
+              </p>
+              <div class="receive-product-grid">
+                <div class="field">
+                  <label for="prod-{{ item.pk }}-package_unit">Package / Xirmada</label>
+                  <input id="prod-{{ item.pk }}-package_unit" class="prod-package" type="text" name="prod-{{ item.pk }}-package_unit" value="{{ product.package_unit }}" list="package-units-receive" required>
+                </div>
+                <div class="field">
+                  <label for="prod-{{ item.pk }}-stock_unit">Inside unit / Unugga gudaha</label>
+                  <input id="prod-{{ item.pk }}-stock_unit" class="prod-stock" type="text" name="prod-{{ item.pk }}-stock_unit" value="{{ product.stock_unit }}" list="stock-units-receive" required>
+                </div>
+                <div class="field">
+                  <label for="prod-{{ item.pk }}-package_content">How many inside (optional) / Inta ku dhex jirta (ikhtiyaari)</label>
+                  <input id="prod-{{ item.pk }}-package_content" class="prod-content" type="number" name="prod-{{ item.pk }}-package_content" step="0.001" min="0.001" value="{{ product.package_content|trim }}" inputmode="decimal" placeholder="12 or 50">
+                </div>
+                <div class="field">
+                  <label for="prod-{{ item.pk }}-fill_amount">Each piece holds (optional) / Hal xabo waxa ku jira</label>
+                  <input id="prod-{{ item.pk }}-fill_amount" type="number" name="prod-{{ item.pk }}-fill_amount" step="0.001" min="0.001" value="{% if product.fill_amount %}{{ product.fill_amount|trim }}{% endif %}" placeholder="2" inputmode="decimal">
+                </div>
+                <div class="field">
+                  <label for="prod-{{ item.pk }}-fill_unit">Fill unit / Unugga buuxinta</label>
+                  <input id="prod-{{ item.pk }}-fill_unit" type="text" name="prod-{{ item.pk }}-fill_unit" value="{{ product.fill_unit }}" placeholder="L" list="fill-units-receive">
+                </div>
+                <div class="field field-wide">
+                  <label for="prod-{{ item.pk }}-sell_sizes">Sale sizes ({{ product.stock_unit }}) / Cabbirada iibka</label>
+                  <input
+                    id="prod-{{ item.pk }}-sell_sizes"
+                    class="prod-sizes"
+                    type="text"
+                    name="prod-{{ item.pk }}-sell_sizes"
+                    value="{% for u in product.sale_units.all %}{{ u.quantity|trim }}{% if not forloop.last %}, {% endif %}{% endfor %}"
+                    placeholder="1, 2, 6, 12"
+                    required
+                  >
+                  <p class="help">Comma-separated. Example: 10, 20, 25, 50</p>
+                </div>
+              </div>
+            </details>
+
+            <div class="receive-grid">
+              <div class="field">
+                <label for="receive-{{ item.pk }}">Qty received ({{ item.unit }}) / Tirada soo gaartay</label>
+                <input
+                  id="receive-{{ item.pk }}"
+                  class="receive-qty"
+                  type="number"
+                  name="receive-{{ item.pk }}"
+                  step="0.001"
+                  min="0"
+                  max="{{ item.remaining|trim }}"
+                  value="{{ item.remaining|trim }}"
+                  inputmode="decimal"
+                  required
+                >
+              </div>
+              <div class="field">
+                <label for="cost-{{ item.pk }}">Cost you pay ($ / {{ item.unit }}) (optional) / Qiimaha layga siiyo (ikhtiyaari)</label>
+                <input
+                  id="cost-{{ item.pk }}"
+                  class="receive-cost"
+                  type="number"
+                  name="cost-{{ item.pk }}"
+                  step="0.01"
+                  min="0"
+                  value="{{ item.display_cost }}"
+                  placeholder="0.00"
+                  inputmode="decimal"
+                >
+              </div>
+              <div class="field">
+                <label for="sell-{{ item.pk }}">Sell price ($ / <span class="sell-unit-label">{{ product.stock_unit }}</span>) (optional) / Qiimaha aan ku iibiyo (ikhtiyaari)</label>
+                <input
+                  id="sell-{{ item.pk }}"
+                  class="receive-sell"
+                  type="number"
+                  name="sell-{{ item.pk }}"
+                  step="0.01"
+                  min="0"
+                  value="{{ item.display_sell }}"
+                  placeholder="0.00"
+                  inputmode="decimal"
+                >
+              </div>
+            </div>
+            {% if product.sale_units.all %}
+              <div class="size-prices">
+                <p class="help">Sale-size prices (optional). Leave a price as it is when it did not change. / Qiimaha cabbirada iibka (ikhtiyaari).</p>
+                {% for unit in product.sale_units.all %}
+                  <div class="field">
+                    <label for="size-price-{{ item.pk }}-{{ unit.quantity|trim }}">{{ unit.quantity|trim }} {{ product.stock_unit }}</label>
+                    <input
+                      id="size-price-{{ item.pk }}-{{ unit.quantity|trim }}"
+                      type="number"
+                      name="size-price-{{ item.pk }}-{{ unit.quantity|trim }}"
+                      step="0.01"
+                      min="0"
+                      value="{{ unit.price_for_form }}"
+                      inputmode="decimal"
+                    >
+                  </div>
+                {% endfor %}
+              </div>
+            {% endif %}
+          </fieldset>
+          {% endwith %}
+        {% endif %}
+      {% endfor %}
+
+      <datalist id="package-units-receive">
+        <option value="Bag"></option>
+        <option value="Carton"></option>
+        <option value="Jerry can"></option>
+        <option value="Bottle"></option>
+        <option value="Box"></option>
+      </datalist>
+      <datalist id="stock-units-receive">
+        <option value="kg"></option>
+        <option value="pcs"></option>
+        <option value="L"></option>
+        <option value="ml"></option>
+      </datalist>
+      <datalist id="fill-units-receive">
+        <option value="L"></option>
+        <option value="ml"></option>
+        <option value="kg"></option>
+        <option value="g"></option>
+      </datalist>
+
+      <button type="submit">Increase stock / Kordhi stock</button>
+    </form>
+
+    <script>
+      (function () {
+        const form = document.getElementById("receive-form");
+        if (!form) return;
+
+        function tidyQty(raw) {
+          if (raw === "" || raw == null) return "";
+          const n = Number(raw);
+          if (!Number.isFinite(n)) return String(raw);
+          return String(parseFloat(n.toFixed(3)));
+        }
+
+        function refreshPreview(line) {
+          const pack = (line.querySelector(".prod-package") || {}).value || "";
+          const stock = (line.querySelector(".prod-stock") || {}).value || "";
+          const content = tidyQty((line.querySelector(".prod-content") || {}).value || "");
+          const sizes = (line.querySelector(".prod-sizes") || {}).value || "";
+          const preview = line.querySelector("[data-preview]");
+          const sellLabel = line.querySelector(".sell-unit-label");
+          if (preview && pack && stock && content) {
+            let text = "1 " + pack + " = " + content + " " + stock;
+            if (sizes.trim()) text += " · Sell: " + sizes.trim() + " " + stock;
+            preview.textContent = text;
+          }
+          if (sellLabel && stock) sellLabel.textContent = stock;
+        }
+
+        form.querySelectorAll("[data-receive-line]").forEach((line) => {
+          line.querySelectorAll(".prod-package, .prod-stock, .prod-content, .prod-sizes").forEach((input) => {
+            input.addEventListener("input", () => refreshPreview(line));
+          });
+          refreshPreview(line);
+        });
+      })();
+    </script>
+  {% endif %}
+{% endblock %}

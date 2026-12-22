@@ -1,0 +1,230 @@
+{% extends "kayd_store/base.html" %}
+
+{% block title %}Dashboard · {{ shop_name }}{% endblock %}
+{% block body_class %}dash-look{% endblock %}
+{% block search_placeholder %}Search products, barcode, or anything…{% endblock %}
+{% block main_class %}dashboard-main{% endblock %}
+
+{% block brand_icon %}
+  <svg viewBox="0 0 24 24"><circle cx="9" cy="20" r="1.2"/><circle cx="17" cy="20" r="1.2"/><path d="M3 4h2l2.2 11h11.2l2-7H7"/></svg>
+{% endblock %}
+
+{% block alert_badge %}
+  {% if alert_count %}
+    <span class="nav-badge">{{ alert_count }}</span>
+  {% endif %}
+{% endblock %}
+
+{% block credit_note %}
+  <span class="credit-sub">Smart Security Solution</span>
+{% endblock %}
+
+{% block topbar_meta %}
+  <a class="studio-bell" href="{% url 'kayd_store:alerts' %}" aria-label="Alerts">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9.5a6 6 0 0 1 12 0c0 5.5 1.8 6.5 1.8 6.5H4.2S6 15 6 9.5z"/><path d="M10 18.5a2 2 0 0 0 4 0"/></svg>
+    {% if alert_count %}<span>{{ alert_count }}</span>{% endif %}
+  </a>
+  <div class="studio-clock">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M8 3.5v3M16 3.5v3M4 10h16"/></svg>
+    <div>
+      <strong>{{ now|date:"D, j M Y" }}</strong>
+      <span>{{ now|time:"g:i A" }}</span>
+    </div>
+  </div>
+  <div class="studio-shop">
+    <strong>{{ shop_name }}</strong>
+    <span><i></i> Online</span>
+  </div>
+{% endblock %}
+
+{% block content %}
+  <div class="studio">
+    <div class="studio-main">
+      <section class="studio-hero">
+        <div class="studio-hero-copy">
+          <p>{{ greeting }}</p>
+          <h1>Welcome back, {{ user.username|title }}!</h1>
+          <span>Here’s what’s happening with your shop today.</span>
+          <em>{{ today|date:"l, j M Y" }}</em>
+        </div>
+        <div class="studio-hero-art" aria-hidden="true">
+          <svg viewBox="0 0 220 150">
+            <rect x="18" y="118" width="184" height="10" rx="5" fill="#dbe7ff"/>
+            <rect x="36" y="48" width="148" height="74" rx="10" fill="#fff7ed"/>
+            <path d="M28 58 110 18l82 40v8H28z" fill="#ef4444"/>
+            <path d="M48 58h124v8H48z" fill="#f8fafc"/>
+            <rect x="52" y="74" width="28" height="34" rx="3" fill="#7dd3fc"/>
+            <rect x="88" y="74" width="28" height="34" rx="3" fill="#fde68a"/>
+            <rect x="124" y="74" width="28" height="22" rx="3" fill="#86efac"/>
+            <rect x="96" y="96" width="28" height="26" fill="#fb923c"/>
+            <circle cx="168" cy="36" r="10" fill="#fde68a"/>
+          </svg>
+        </div>
+      </section>
+
+      <section class="studio-kpis" aria-label="Today at a glance">
+        <article class="kpi kpi-sales">
+          <header><span>Sales today</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19V5M4 19h16"/><path d="M8 16v-4M12 16V8M16 16v-6"/></svg></header>
+          <strong>${{ sales_total|floatformat:2 }}</strong>
+          {% if sales_change is not None %}
+            <em class="{% if sales_change >= 0 %}is-up{% else %}is-down{% endif %}">{% if sales_change >= 0 %}+{% endif %}{{ sales_change|floatformat:0 }}% vs yesterday</em>
+          {% else %}
+            <em>Paid ${{ sales_paid|floatformat:2 }}</em>
+          {% endif %}
+        </article>
+        <article class="kpi kpi-orders">
+          <header><span>Orders</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3.5h10v17l-1.6-1-1.6 1-1.8-1-1.6 1-1.6-1L7 20.5z"/><path d="M9.5 8h5M9.5 12h5"/></svg></header>
+          <strong>{{ sales_count }}</strong>
+          {% if orders_change is not None %}
+            <em class="{% if orders_change >= 0 %}is-up{% else %}is-down{% endif %}">{% if orders_change >= 0 %}+{% endif %}{{ orders_change|floatformat:0 }}% vs yesterday</em>
+          {% else %}
+            <em>Charges today</em>
+          {% endif %}
+        </article>
+        <article class="kpi kpi-products">
+          <header><span>Products</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 8 4.5v9L12 21l-8-4.5v-9L12 3z"/></svg></header>
+          <strong>{{ product_count }}</strong>
+          <em>{{ purchase_count }} purchase{{ purchase_count|pluralize }} today</em>
+        </article>
+        <article class="kpi kpi-customers">
+          <header><span>Customers</span><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="2.4"/><path d="M4 19a5 5 0 0 1 10 0"/><circle cx="17" cy="9" r="2"/></svg></header>
+          <strong>{{ customer_count }}</strong>
+          <em>{{ supplier_count }} supplier{{ supplier_count|pluralize }}</em>
+        </article>
+      </section>
+
+      <div class="studio-mid">
+        <section class="studio-panel">
+          <div class="studio-panel-head">
+            <h2>Sales overview</h2>
+            <span>Last 7 days · ${{ week_total|floatformat:2 }}</span>
+          </div>
+          <div class="studio-bars" role="img" aria-label="Sales for the last seven days">
+            {% for day in week_chart %}
+              <div class="studio-bar {% if day.date == today %}is-today{% endif %}">
+                <b style="--h: {{ day.pct }}%;" title="${{ day.total|floatformat:2 }}"></b>
+                <span>{{ day.label }}</span>
+                <em>${{ day.total|floatformat:0 }}</em>
+              </div>
+            {% endfor %}
+          </div>
+          <div class="studio-tills">
+            {% for row in accounts %}
+              {% if staff_can.can_accounts %}
+              <a class="{% if row.account.name == 'Cash' %}till-cash{% elif row.account.name == 'eDahab' %}till-edahab{% else %}till-saad{% endif %}" href="{% url 'kayd_store:account_detail' row.account.pk %}">
+              {% else %}
+              <div class="{% if row.account.name == 'Cash' %}till-cash{% elif row.account.name == 'eDahab' %}till-edahab{% else %}till-saad{% endif %}">
+              {% endif %}
+                <span>{{ row.account.name }}</span>
+                <strong class="{% if row.balance < 0 %}is-neg{% endif %}">${{ row.balance|floatformat:2 }}</strong>
+                <em>In today ${{ row.paid_in|floatformat:2 }}</em>
+              {% if staff_can.can_accounts %}</a>{% else %}</div>{% endif %}
+            {% endfor %}
+          </div>
+        </section>
+
+        <section class="studio-panel studio-stock">
+          <div class="studio-panel-head">
+            <h2>Low stock alert</h2>
+            {% if staff_can.can_inventory %}<a href="{% url 'kayd_store:inventory_list' %}">Inventory</a>{% endif %}
+          </div>
+          {% if low_stock %}
+            <ul>
+              {% for row in low_stock %}
+                <li class="is-{{ row.level }}">
+                  {% if staff_can.can_inventory %}<a href="{% url 'kayd_store:inventory_detail' row.product.pk %}">{{ row.product.name }}</a>{% else %}{{ row.product.name }}{% endif %}
+                  <strong>{{ row.product.stock_label }}</strong>
+                </li>
+              {% endfor %}
+            </ul>
+          {% else %}
+            <div class="studio-ok">
+              <span aria-hidden="true"></span>
+              <strong>Stock levels look fine.</strong>
+              <p>All products are in good stock condition.</p>
+            </div>
+          {% endif %}
+        </section>
+      </div>
+
+      <section class="studio-foot">
+        <a class="foot-sales" {% if staff_can.can_reports %}href="{% url 'kayd_store:reports' %}?period=daily"{% endif %}>
+          <span>Total sales (today)</span>
+          <strong>${{ sales_total|floatformat:2 }}</strong>
+          <em>{% if sales_change is not None %}{% if sales_change >= 0 %}+{% endif %}{{ sales_change|floatformat:0 }}% vs yesterday{% else %}Paid ${{ sales_paid|floatformat:2 }}{% endif %}</em>
+        </a>
+        <a class="foot-products" {% if staff_can.can_products %}href="{% url 'kayd_store:product_list' %}"{% endif %}>
+          <span>Total products</span>
+          <strong>{{ product_count }}</strong>
+          <em>{{ purchase_count }} purchased today</em>
+        </a>
+        <a class="foot-people" {% if staff_can.can_customers %}href="{% url 'kayd_store:customer_list' %}"{% endif %}>
+          <span>Total customers</span>
+          <strong>{{ customer_count }}</strong>
+          <em>{{ supplier_count }} supplier{{ supplier_count|pluralize }}</em>
+        </a>
+      </section>
+    </div>
+
+    <aside class="studio-rail">
+      {% if staff_can.can_pos %}<a class="studio-pos" href="{% url 'kayd_store:pos' %}">{% else %}<div class="studio-pos">{% endif %}
+        <span class="studio-pos-plus" aria-hidden="true">+</span>
+        <span>
+          <strong>Open POS</strong>
+          <em>Fast · Easy · Secure</em>
+        </span>
+      {% if staff_can.can_pos %}</a>{% else %}</div>{% endif %}
+
+      <section class="studio-panel">
+        <div class="studio-panel-head">
+          <h2>Quick actions</h2>
+        </div>
+        <div class="studio-actions">
+          {% if staff_can.can_pos %}<a class="act-sale" href="{% url 'kayd_store:pos' %}">New sale</a>{% endif %}
+          {% if staff_can.can_products %}<a class="act-product" href="{% url 'kayd_store:product_create' %}">Add product</a>{% endif %}
+          {% if staff_can.can_purchases %}<a class="act-buy" href="{% url 'kayd_store:purchase_create' %}">New purchase</a>{% endif %}
+          {% if staff_can.can_customers %}<a class="act-customer" href="{% url 'kayd_store:customer_create' %}">Add customer</a>{% endif %}
+        </div>
+      </section>
+
+      <section class="studio-panel">
+        <div class="studio-panel-head">
+          <h2>Recent transactions</h2>
+          {% if staff_can.can_pos %}<a href="{% url 'kayd_store:pos' %}">POS</a>{% endif %}
+        </div>
+        {% if recent_sales %}
+          <ul class="studio-tx">
+            {% for sale in recent_sales|slice:":4" %}
+              <li>
+                {% if staff_can.can_pos %}<a href="{% url 'kayd_store:pos_detail' sale.pk %}">#{{ sale.pk }}</a>{% else %}#{{ sale.pk }}{% endif %}
+                <span>{% if sale.customer %}{{ sale.customer.name }}{% else %}Walk-in{% endif %}</span>
+                <strong>${{ sale.total|floatformat:2 }}</strong>
+                {% if sale.amount_paid >= sale.total %}
+                  <em class="is-paid">Paid</em>
+                {% else %}
+                  <em class="is-due">Due</em>
+                {% endif %}
+              </li>
+            {% endfor %}
+          </ul>
+          {% if staff_can.can_reports %}<a class="studio-all" href="{% url 'kayd_store:reports' %}?period=daily">View all transactions</a>{% endif %}
+        {% else %}
+          <p class="help">No sales yet. Open POS to charge the first one.</p>
+        {% endif %}
+      </section>
+    </aside>
+  </div>
+{% endblock %}
+
+{% block scripts %}
+  <script>
+    document.addEventListener("keydown", function (event) {
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") {
+        var field = document.getElementById("topbar-q");
+        if (!field) return;
+        event.preventDefault();
+        field.focus();
+      }
+    });
+  </script>
+{% endblock %}

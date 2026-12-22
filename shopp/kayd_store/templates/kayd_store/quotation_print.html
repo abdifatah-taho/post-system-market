@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Quotation #{{ quotation.pk }} · {{ shop_name }}</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Libre+Baskerville:ital,wght@0,400;0,700;1,400&family=Source+Sans+3:wght@400;600;700&display=swap" rel="stylesheet">
+  {% include "kayd_store/includes/sheet_style.html" %}
+</head>
+<body>
+  <div class="toolbar">
+    <a href="{% url 'kayd_store:quotation_list' %}">All quotations</a>
+    <a href="{% url 'kayd_store:quotation_edit' quotation.pk %}">Edit</a>
+    <button type="button" class="primary" onclick="window.print()">Print quotation</button>
+  </div>
+
+  <div class="pad">
+    <div class="pad-staples" aria-hidden="true"><span></span><span></span></div>
+    <article class="sheet">
+      <div class="top-row">
+        <div class="logo-mark" aria-hidden="true">
+          <svg viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <rect x="10" y="18" width="44" height="28" rx="3" stroke="currentColor" stroke-width="3"/>
+            <path d="M18 18V14h28v4" stroke="currentColor" stroke-width="3"/>
+            <path d="M22 32h20M22 38h12" stroke="currentColor" stroke-width="3" stroke-linecap="round"/>
+            <circle cx="48" cy="46" r="3" fill="currentColor"/>
+          </svg>
+        </div>
+        {% if shop_phone %}
+          <a class="tel-line" href="https://wa.me/{{ shop_phone|cut:'+'|cut:' '|cut:'-' }}">
+            <span class="wa" aria-hidden="true">
+              <svg viewBox="0 0 24 24"><path d="M20.5 3.5A11 11 0 0 0 3.2 17.7L2 22l4.4-1.2A11 11 0 1 0 20.5 3.5zm-8.6 17a9.1 9.1 0 0 1-4.6-1.3l-.3-.2-2.6.7.7-2.5-.2-.3a9.1 9.1 0 1 1 7 3.6zm5-6.8c-.3-.1-1.6-.8-1.8-.9s-.4-.1-.6.1-.7.9-.8 1-.3.2-.6.1a7.4 7.4 0 0 1-2.2-1.4 8.2 8.2 0 0 1-1.5-1.9c-.2-.3 0-.4.1-.6l.4-.5.3-.4c.1-.2 0-.3 0-.5l-.8-2c-.2-.5-.4-.4-.6-.4h-.5c-.2 0-.5.1-.7.3s-1 1-1 2.4 1 2.8 1.2 3a11.7 11.7 0 0 0 4.5 4c.6.3 1.1.4 1.5.5.6.2 1.2.2 1.6.1.5-.1 1.6-.7 1.8-1.3s.2-1.2.2-1.3-.2-.2-.5-.3z"/></svg>
+            </span>
+            {{ shop_phone }}
+          </a>
+        {% endif %}
+      </div>
+
+      <header class="shop-block">
+        <h1>{{ shop_name }}</h1>
+        {% if pay_accounts %}
+          <div class="pay-strip">
+            {% for account in pay_accounts %}
+              <span>{{ account.name }}: {{ account.phone }}</span>
+            {% endfor %}
+          </div>
+        {% endif %}
+      </header>
+
+      <div class="meta-row">
+        <div class="meta-box">
+          <span class="lbl">No.</span>
+          <span class="val">{{ quotation.pk }}</span>
+        </div>
+        <h2 class="invoice-title">QUOTATION</h2>
+        <div class="meta-box date">
+          <span class="lbl">Date</span>
+          <span class="val">{{ quotation.quote_date }}</span>
+        </div>
+      </div>
+
+      <section class="party">
+        <div class="party-line">
+          <span>Name</span>
+          <span class="dots">{{ quotation.party_name }}</span>
+        </div>
+        <div class="party-line two">
+          <span>Address</span>
+          <span class="dots">{% if quotation.customer %}{{ quotation.customer.address|default:"" }}{% endif %}</span>
+          <span class="mo-lbl">Mo.</span>
+          <span class="dots mo-val">{% if quotation.customer %}{{ quotation.customer.phone|default:"" }}{% endif %}</span>
+        </div>
+        <div class="party-line">
+          <span>Valid until</span>
+          <span class="dots">{% if quotation.valid_until %}{{ quotation.valid_until }}{% endif %}</span>
+        </div>
+      </section>
+
+      <table class="items">
+        <thead>
+          <tr>
+            <th class="col-no">No.</th>
+            <th class="col-part">Particulars</th>
+            <th class="col-qty">Qty.</th>
+            <th class="col-rate">Rate</th>
+            <th class="col-amt">Amount</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for item in quotation.items.all %}
+            <tr>
+              <td class="c">{{ forloop.counter }}</td>
+              <td class="part">
+                {{ item.product.name }}
+                {% if item.detail %}<small>{{ item.detail }}</small>{% endif %}
+              </td>
+              <td class="c">{{ item.quantity|floatformat:-3 }}</td>
+              <td class="r">{{ currency_symbol }}{{ item.rate|floatformat:2 }}</td>
+              <td class="r">{{ currency_symbol }}{{ item.line_total|floatformat:2 }}</td>
+            </tr>
+          {% endfor %}
+          {% for _ in blank_rows %}
+            <tr class="blank"><td></td><td></td><td></td><td></td><td></td></tr>
+          {% endfor %}
+          <tr class="foot-row">
+            <td colspan="3" class="foot-notes">
+              {% if quotation.notes %}{{ quotation.notes }}{% else %}Quotation only. This is not a sale.{% endif %}
+            </td>
+            <td colspan="2">
+              <div class="foot-total">
+                {% if quotation.discount %}
+                  <div class="total-label">Discount</div>
+                  <div class="total-value">−{{ currency_symbol }}{{ quotation.discount|floatformat:2 }}</div>
+                {% endif %}
+                <div class="total-label">Total</div>
+                <div class="total-value">{{ currency_symbol }}{{ quotation.total|floatformat:2 }}</div>
+              </div>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+
+      <div class="ledger">
+        <div class="pay-box">
+          <strong>Pay to</strong>
+          {% if pay_accounts %}
+            <ul>
+              {% for account in pay_accounts %}
+                <li><span>{{ account.name }}</span><span>{{ account.phone }}</span></li>
+              {% endfor %}
+            </ul>
+          {% else %}
+            <p style="margin:0;color:var(--muted)">Set Saad / eDahab numbers in Settings.</p>
+          {% endif %}
+          {% if shop_phone %}
+            <p style="margin:0.45rem 0 0;color:var(--muted)">Tel: {{ shop_phone }}</p>
+          {% endif %}
+        </div>
+        <table class="sums">
+          <tr>
+            <td>Subtotal</td>
+            <td>{{ currency_symbol }}{{ quotation.subtotal|floatformat:2 }}</td>
+          </tr>
+          {% if quotation.discount %}
+            <tr>
+              <td>Discount</td>
+              <td>−{{ currency_symbol }}{{ quotation.discount|floatformat:2 }}</td>
+            </tr>
+          {% endif %}
+          <tr class="grand">
+            <td>Quotation total</td>
+            <td>{{ currency_symbol }}{{ quotation.total|floatformat:2 }}</td>
+          </tr>
+        </table>
+      </div>
+
+      <footer class="bottom">
+        <span>Quotation only · not a sale</span>
+        <span class="shop">{{ shop_name }}</span>
+      </footer>
+      <p class="dev-credit">Developed by <strong>Samotech</strong></p>
+    </article>
+  </div>
+</body>
+</html>

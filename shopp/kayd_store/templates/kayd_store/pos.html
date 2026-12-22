@@ -1,0 +1,1743 @@
+{% extends "kayd_store/base.html" %}
+
+{% block title %}POS{% endblock %}
+{% block main_class %}pos-main{% endblock %}
+
+{% block content %}
+  <div class="page-head pos-head">
+    <h1>POS</h1>
+    <a class="button pos-all-sales" href="{% url 'kayd_store:sale_list' %}">All sales</a>
+  </div>
+  {% if needs_setup %}
+    <section class="card empty">
+      <p>Add a product before using the POS.</p>
+      <a class="button" href="{% url 'kayd_store:product_create' %}">Add product</a>
+    </section>
+  {% else %}
+    {% if not open_shift %}
+      <section class="card form shift-gate">
+        <h2>Open a shift first / Marka hore fur shift</h2>
+        <p class="help">You cannot sell until a shift is open. / Iib ma dhici karo ilaa shift la furo.</p>
+        <form method="post" action="{% url 'kayd_store:shift_open' %}">
+          {% csrf_token %}
+          <div class="field">
+            <label for="opening-cash">Cash in the drawer ($) / Lacagta khaanadda</label>
+            <input id="opening-cash" type="number" name="opening_cash" min="0" step="0.01" value="0" inputmode="decimal" required>
+          </div>
+          <button class="button" type="submit">Open shift / Fur shaqada</button>
+        </form>
+      </section>
+    {% else %}
+    <section class="card shift-bar">
+      <div>
+        <strong>Shift open / Shaqo furan</strong>
+        <p class="help">{{ open_shift.opened_by }} · drawer ${{ open_shift.opening_cash|floatformat:2 }} · {{ open_shift.opened_at|date:"H:i" }}</p>
+      </div>
+      <a class="button tiny" href="{% url 'kayd_store:shift_home' %}">Close shift / Xir</a>
+    </section>
+    <div class="pos">
+      <section class="pos-catalog">
+        <div class="pos-toolbar">
+          <div class="pos-search-wrap">
+            <input
+              type="search"
+              id="pos-search"
+              placeholder="Type first letters…"
+              autocomplete="off"
+              autofocus
+            >
+            <button type="button" class="button tiny secondary" id="pos-search-clear" hidden>Clear</button>
+          </div>
+          <label class="pos-stock-toggle">
+            <input type="checkbox" id="pos-hide-empty">
+            Hide empty stock
+          </label>
+        </div>
+        <div class="pos-chips" id="pos-chips" aria-label="Categories"></div>
+        <div class="pos-chips pos-subchips" id="pos-brands" hidden aria-label="Brands"></div>
+        <p class="pos-count" id="pos-count"></p>
+        <div class="pos-grid" id="pos-grid"></div>
+        <button type="button" class="button secondary" id="pos-more" hidden>Show more</button>
+        {% if recent %}
+          <details class="pos-recent">
+            <summary>Recent charges</summary>
+            <div class="table-wrap card">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Date</th>
+                    <th>Account</th>
+                    <th>Total</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {% for sale in recent %}
+                    <tr>
+                      <td><a href="{% url 'kayd_store:pos_detail' sale.pk %}">{{ sale.sale_date }}</a></td>
+                      <td>{{ sale.account.name }}{% if sale.customer %} · {{ sale.customer.name }}{% endif %}</td>
+                      <td>${{ sale.total|floatformat:2 }}</td>
+                    </tr>
+                  {% endfor %}
+                </tbody>
+              </table>
+            </div>
+          </details>
+        {% endif %}
+      </section>
+      <form method="post" class="pos-cart card" id="pos-form">
+        {% csrf_token %}
+        <input type="hidden" name="sale_date" value="{{ sale_date }}">
+        <input type="hidden" name="charge_token" id="pos-charge-token" value="{{ charge_token }}">
+        {{ print_sale_id|json_script:"pos-print-sale" }}
+        <div class="pos-cart-head">
+          <h2>Cart</h2>
+          <button type="button" class="button tiny secondary" id="pos-new-sale">New person</button>
+        </div>
+        <div class="pos-cart-scroll">
+        <div class="pos-holds" id="pos-holds" {% if not held_sales %}hidden{% endif %}>
+          <p class="pos-holds-title">Held sales</p>
+          <div id="pos-holds-list"></div>
+        </div>
+        {% if show_errors %}
+          {% for error in form.non_field_errors %}<p class="error">{{ error }}</p>{% endfor %}
+          {% for error in form.account.errors %}<p class="error">{{ error }}</p>{% endfor %}
+          {% for error in form.customer.errors %}<p class="error">{{ error }}</p>{% endfor %}
+          {% for error in form.amount_paid.errors %}<p class="error">{{ error }}</p>{% endfor %}
+          {% for error in formset.non_form_errors %}<p class="error">{{ error }}</p>{% endfor %}
+          {% for item_form in formset %}
+            {% for field in item_form %}
+              {% for error in field.errors %}<p class="error">{{ error }}</p>{% endfor %}
+            {% endfor %}
+          {% endfor %}
+        {% endif %}
+        <div id="pos-picker" class="pos-picker" hidden>
+          <p id="pos-picker-name"></p>
+          <p class="help" id="pos-picker-meta"></p>
+          <div class="pos-sizes" id="pos-picker-sizes"></div>
+          <button type="button" class="button tiny secondary" id="pos-picker-close">Close</button>
+        </div>
+        <div id="pos-lines"></div>
+        <p class="pos-empty" id="pos-empty">Tap a product to start this sale.</p>
+        <div class="field pos-customer-field">
+          <label for="pos-customer-search">Customer</label>
+          <input type="hidden" id="id_customer" name="customer" value="{{ request.POST.customer|default:'' }}">
+          <div class="pos-customer-search-wrap">
+            <input
+              type="search"
+              id="pos-customer-search"
+              placeholder="Name or phone…"
+              autocomplete="off"
+            >
+            <button type="button" class="button tiny secondary" id="pos-customer-clear" hidden>Clear</button>
+            <button type="button" class="button tiny" id="pos-customer-new">+ New</button>
+          </div>
+          <div class="pos-customer-results" id="pos-customer-results" hidden></div>
+          <div class="pos-customer-create" id="pos-customer-create" hidden>
+            <p class="help">Save walk customer name + phone so you can find them later.</p>
+            <div class="field">
+              <label for="pos-new-name">Name</label>
+              <input type="text" id="pos-new-name" placeholder="Walk customer name" autocomplete="name">
+            </div>
+            <div class="field">
+              <label for="pos-new-phone">Phone</label>
+              <input type="tel" id="pos-new-phone" placeholder="Phone number" autocomplete="tel" inputmode="tel">
+            </div>
+            <p class="error" id="pos-new-error" hidden></p>
+            <div class="actions">
+              <button type="button" class="button tiny" id="pos-new-save">Save customer</button>
+              <button type="button" class="button tiny secondary" id="pos-new-cancel">Cancel</button>
+            </div>
+          </div>
+          <div class="pos-customer-card" id="pos-customer-card" hidden></div>
+          <div class="field" id="pos-delivery-field">
+            <label for="pos-delivered-by">Delivered by</label>
+            <input
+              id="pos-delivered-by"
+              name="delivered_by"
+              type="text"
+              maxlength="120"
+              placeholder="Who delivered? Optional"
+              autocomplete="off"
+              value="{{ request.POST.delivered_by|default:'' }}"
+            >
+          </div>
+        </div>
+        </div>
+        <div class="pos-checkout">
+        <div class="pos-total pos-subtotal" id="pos-subtotal-row" hidden>
+          <span>Subtotal</span>
+          <strong id="pos-subtotal">$0.00</strong>
+        </div>
+        <div class="field">
+          <label for="pos-discount">Discount ($)</label>
+          <input id="pos-discount" name="discount" type="number" min="0" step="0.01" inputmode="decimal" placeholder="0.00" value="{{ request.POST.discount|default:'' }}">
+        </div>
+        <div class="sms-live" id="pos-sms-live">
+          <p class="help sms-note" id="pos-sms-note">Listening for Zaad / eDahab SMS{% for account in accounts %}{% if account.name == "Saad" and account.phone %} on {{ account.phone }}{% endif %}{% endfor %}.</p>
+          <div id="pos-sms-ids"></div>
+        </div>
+        <div id="pos-pay-mode" class="pos-pay-mode" hidden>
+          <span class="pos-pay-mode-label">How they pay</span>
+          <div class="pos-pay-modes" role="group" aria-label="How they pay">
+            <button type="button" id="pos-pay-all" class="is-on">Pay all now</button>
+            <button type="button" id="pos-pay-some">Pay some</button>
+            <button type="button" id="pos-pay-credit">On credit</button>
+          </div>
+        </div>
+        <p class="help" id="pos-credit-hint">Choose a saved customer to give goods on credit.</p>
+        <div id="pos-single">
+          <div class="pos-accounts" id="pos-accounts">
+            {% for account in accounts %}
+              <label class="pos-account">
+                <input type="radio" name="account" value="{{ account.pk }}" {% if request.POST.account == account.pk|stringformat:"s" or not request.POST.account and forloop.last %}checked{% endif %}>
+                <span class="pos-account-text">
+                  <strong>{{ account.name }}</strong>
+                  {% if account.phone %}<small>{{ account.phone }}</small>{% endif %}
+                </span>
+              </label>
+            {% endfor %}
+          </div>
+          <div class="pos-total">
+            <span>Total</span>
+            <strong id="pos-total">$0.00</strong>
+          </div>
+          <div class="field" id="pos-paid-field">
+            <label for="id_amount_paid" id="pos-paid-label">Amount paid ($)</label>
+            <input id="id_amount_paid" type="number" name="amount_paid" step="0.01" min="0" inputmode="decimal" placeholder="Amount paid">
+          </div>
+        </div>
+        <button type="button" class="button tiny secondary pos-split-toggle" id="pos-split-toggle">Split across accounts</button>
+        <div id="pos-split" hidden>
+          <div class="pos-total">
+            <span>Total</span>
+            <strong id="pos-total-split">$0.00</strong>
+          </div>
+          <p class="help">Type how much goes into each account.</p>
+          {% for account in accounts %}
+            <div class="field">
+              <label for="pay-{{ account.pk }}">{{ account.name }}{% if account.phone %} · {{ account.phone }}{% endif %} ($)</label>
+              <input id="pay-{{ account.pk }}" class="pos-pay" type="number" name="pay-{{ account.pk }}" step="0.01" min="0" inputmode="decimal" placeholder="0.00" disabled>
+            </div>
+          {% endfor %}
+          <div class="pos-total">
+            <span>Paid now</span>
+            <strong id="pos-paid">$0.00</strong>
+          </div>
+        </div>
+        <div class="pos-total pos-credit-row" id="pos-credit-row" hidden>
+          <span>On credit</span>
+          <strong id="pos-credit">$0.00</strong>
+        </div>
+        <p class="help" id="pos-credit-note" hidden></p>
+        <div id="pos-fields"></div>
+        <div class="pos-actions">
+          <button type="button" class="secondary" id="pos-hold" disabled>Hold</button>
+          <button type="button" class="secondary" id="pos-print" disabled>Print</button>
+          <button type="submit" id="pos-charge" disabled>Charge</button>
+        </div>
+        <p class="help pos-charge-hint">Print does not charge. Change the quantity, then Charge.</p>
+        <p class="help pos-print-note" id="pos-print-note" hidden>Printed. Not charged — change the cart if you need to, then Charge.</p>
+        </div>
+      </form>
+      <div id="pos-print-sheet" class="pos-print-sheet" aria-hidden="true"></div>
+    </div>
+    {{ products_json|json_script:"pos-products" }}
+    {{ cart_json|json_script:"pos-cart" }}
+    {{ customers_json|json_script:"pos-customers" }}
+    {{ held_sales|json_script:"pos-holds-data" }}
+    {{ shop_name|json_script:"pos-shop-name" }}
+    {{ shop_phone|json_script:"pos-shop-phone" }}
+    <script id="pos-customer-quick-url" type="application/json">"{% url 'kayd_store:customer_quick' %}"</script>
+    <script id="pos-hold-url" type="application/json">"{% url 'kayd_store:pos_hold' %}"</script>
+    <script id="pos-sms-url" type="application/json">"{% url 'kayd_store:payment_sms_pending' %}"</script>
+    <script>
+      (function () {
+        const catalog = JSON.parse(document.getElementById("pos-products").textContent);
+        const saved = JSON.parse(document.getElementById("pos-cart").textContent);
+        const customers = JSON.parse(document.getElementById("pos-customers").textContent);
+        const holdsData = JSON.parse(document.getElementById("pos-holds-data").textContent);
+        const quickUrl = JSON.parse(document.getElementById("pos-customer-quick-url").textContent);
+        const holdUrl = JSON.parse(document.getElementById("pos-hold-url").textContent);
+        const PAGE = 48;
+        const grid = document.getElementById("pos-grid");
+        const chips = document.getElementById("pos-chips");
+        const brandChips = document.getElementById("pos-brands");
+        const countEl = document.getElementById("pos-count");
+        const moreBtn = document.getElementById("pos-more");
+        const lines = document.getElementById("pos-lines");
+        const empty = document.getElementById("pos-empty");
+        const total = document.getElementById("pos-total");
+        const subtotalRow = document.getElementById("pos-subtotal-row");
+        const subtotalEl = document.getElementById("pos-subtotal");
+        const discountInput = document.getElementById("pos-discount");
+        const charge = document.getElementById("pos-charge");
+        const holdBtn = document.getElementById("pos-hold");
+        const printBtn = document.getElementById("pos-print");
+        const printNote = document.getElementById("pos-print-note");
+        const printSheet = document.getElementById("pos-print-sheet");
+        const shopName = JSON.parse(document.getElementById("pos-shop-name").textContent);
+        const shopPhone = JSON.parse(document.getElementById("pos-shop-phone").textContent);
+        const newSaleBtn = document.getElementById("pos-new-sale");
+        const holdsBox = document.getElementById("pos-holds");
+        const holdsList = document.getElementById("pos-holds-list");
+        const fields = document.getElementById("pos-fields");
+        const form = document.getElementById("pos-form");
+        let holds = Array.isArray(holdsData) ? holdsData.slice() : [];
+        const search = document.getElementById("pos-search");
+        const clearBtn = document.getElementById("pos-search-clear");
+        const hideEmpty = document.getElementById("pos-hide-empty");
+        const picker = document.getElementById("pos-picker");
+        const pickerName = document.getElementById("pos-picker-name");
+        const pickerMeta = document.getElementById("pos-picker-meta");
+        const pickerSizes = document.getElementById("pos-picker-sizes");
+        const amountPaid = document.getElementById("id_amount_paid");
+        const paidField = document.getElementById("pos-paid-field");
+        const paidLabel = document.getElementById("pos-paid-label");
+        const accountsBox = document.getElementById("pos-accounts");
+        const payModeBox = document.getElementById("pos-pay-mode");
+        const payAllBtn = document.getElementById("pos-pay-all");
+        const paySomeBtn = document.getElementById("pos-pay-some");
+        const payCreditBtn = document.getElementById("pos-pay-credit");
+        const creditHint = document.getElementById("pos-credit-hint");
+        const creditRow = document.getElementById("pos-credit-row");
+        const creditEl = document.getElementById("pos-credit");
+        const creditNote = document.getElementById("pos-credit-note");
+        const paidNow = document.getElementById("pos-paid");
+        const totalSplit = document.getElementById("pos-total-split");
+        const singleBox = document.getElementById("pos-single");
+        const splitBox = document.getElementById("pos-split");
+        const splitToggle = document.getElementById("pos-split-toggle");
+        const customerField = document.getElementById("id_customer");
+        const customerSearch = document.getElementById("pos-customer-search");
+        const customerResults = document.getElementById("pos-customer-results");
+        const customerClear = document.getElementById("pos-customer-clear");
+        const customerCard = document.getElementById("pos-customer-card");
+        const deliveryField = document.getElementById("pos-delivery-field");
+        const deliveredBy = document.getElementById("pos-delivered-by");
+        const customerNewBtn = document.getElementById("pos-customer-new");
+        const customerCreate = document.getElementById("pos-customer-create");
+        const newName = document.getElementById("pos-new-name");
+        const newPhone = document.getElementById("pos-new-phone");
+        const newError = document.getElementById("pos-new-error");
+        const newSave = document.getElementById("pos-new-save");
+        const newCancel = document.getElementById("pos-new-cancel");
+        const payInputs = () => Array.from(form.querySelectorAll(".pos-pay"));
+
+        function csrfToken() {
+          const input = form.querySelector("input[name='csrfmiddlewaretoken']");
+          return input ? input.value : "";
+        }
+
+        function rememberCustomer(customer) {
+          const existing = customers.find((row) => String(row.id) === String(customer.id));
+          if (existing) Object.assign(existing, customer);
+          else customers.push(customer);
+          customers.sort((a, b) => a.name.localeCompare(b.name));
+          customers.forEach((c) => {
+            c._search = (c.name + " " + (c.phone || "")).toLowerCase();
+            c._phoneDigits = String(c.phone || "").replace(/\D/g, "");
+          });
+        }
+
+        catalog.forEach((p) => {
+          p._search = (
+            p.name + " " + (p.brand || "") + " " + p.category + " " + p.subcategory + " " + (p.package || "")
+          ).toLowerCase();
+        });
+        customers.forEach((c) => {
+          c._search = (c.name + " " + (c.phone || "")).toLowerCase();
+          c._phoneDigits = String(c.phone || "").replace(/\D/g, "");
+        });
+
+        function findCustomer(id) {
+          return customers.find((row) => String(row.id) === String(id));
+        }
+
+        function setCustomer(id) {
+          customerField.value = id || "";
+          const customer = id ? findCustomer(id) : null;
+          if (customer) {
+            customerSearch.value = customer.name + (customer.phone ? " · " + customer.phone : "");
+          } else if (!id) {
+            customerSearch.value = "";
+          }
+          customerResults.hidden = true;
+          customerResults.innerHTML = "";
+          customerClear.hidden = !customerField.value;
+          showCustomerInfo();
+        }
+
+        function balanceLabel(balance) {
+          const amount = Math.abs(Number(balance) || 0).toFixed(2);
+          if (balance < -0.001) return { text: "Credit $" + amount, tone: "is-credit" };
+          if (balance > 0.001) return { text: "Due $" + amount, tone: "is-due" };
+          return { text: "Due $" + amount, tone: "" };
+        }
+
+        function showDeliveryField() {
+          if (deliveryField) deliveryField.hidden = false;
+        }
+
+        function showCustomerInfo() {
+          showDeliveryField();
+          const id = customerField.value;
+          if (!id) {
+            customerCard.hidden = true;
+            customerCard.innerHTML = "";
+            customerClear.hidden = !customerSearch.value.trim();
+            if (payMode !== "all") setPayMode("all");
+            else paintPayMode();
+            charge.disabled = !canCharge();
+            return;
+          }
+          const customer = findCustomer(id);
+          if (!customer) {
+            customerCard.hidden = true;
+            return;
+          }
+          const balance = Number(customer.balance) || 0;
+          const owed = balanceLabel(balance);
+          const bits = [];
+          bits.push("<strong>" + customer.name + "</strong>");
+          if (customer.phone) bits.push("<span>" + customer.phone + "</span>");
+          bits.push("<span class='" + owed.tone + "'>" + owed.text + "</span>");
+          bits.push("<span>" + (customer.sales_count || 0) + " sale" + (customer.sales_count == 1 ? "" : "s") + "</span>");
+          if (customer.last_sale) bits.push("<span>Last shop " + customer.last_sale + "</span>");
+          customerCard.innerHTML = bits.join("");
+          customerCard.hidden = false;
+          customerClear.hidden = false;
+          paintPayMode();
+          charge.disabled = !canCharge();
+        }
+
+        function startsWithToken(text, token) {
+          return String(text || "").toLowerCase().startsWith(token);
+        }
+
+        function nameStartsWithQuery(name, query) {
+          const q = query.trim().toLowerCase();
+          if (!q) return true;
+          const lower = String(name || "").toLowerCase();
+          if (lower.startsWith(q)) return true;
+          // Also match later words: "saytuun" finds "saliid saytuun"
+          return lower.split(/[\s\-_/]+/).some((part) => part.startsWith(q));
+        }
+
+        function filterCustomers(query) {
+          const q = query.trim().toLowerCase();
+          const digits = q.replace(/\D/g, "");
+          const matched = customers.filter((customer) => {
+            if (!q) return true;
+            if (nameStartsWithQuery(customer.name, q)) return true;
+            if (customer.phone && String(customer.phone).toLowerCase().startsWith(q)) return true;
+            if (digits && customer._phoneDigits.startsWith(digits)) return true;
+            return false;
+          });
+          const accounts = matched.filter((c) => !c.is_walk);
+          const walks = matched.filter((c) => c.is_walk);
+          if (!q) {
+            return {
+              accounts: accounts.slice(0, 6),
+              walks: walks.slice(0, 6),
+            };
+          }
+          return {
+            accounts: accounts.slice(0, 8),
+            walks: walks.slice(0, 8),
+          };
+        }
+
+        function appendCustomerOption(customer) {
+          const button = document.createElement("button");
+          button.type = "button";
+          button.className = "pos-customer-option";
+          const balance = Number(customer.balance) || 0;
+          const owed = balanceLabel(balance);
+          const tag = customer.is_walk ? "Walk" : "Account";
+          button.innerHTML =
+            "<strong>" + customer.name + "</strong>" +
+            "<span>" + tag + " · " + (customer.phone || "No phone") +
+            " · " + owed.text + "</span>";
+          button.addEventListener("click", () => setCustomer(String(customer.id)));
+          customerResults.appendChild(button);
+        }
+
+        function renderCustomerResults(query, force) {
+          const q = query.trim();
+          if (!force && !q) {
+            customerResults.hidden = true;
+            customerResults.innerHTML = "";
+            return;
+          }
+          const groups = filterCustomers(q);
+          customerResults.innerHTML = "";
+          const walkIn = document.createElement("button");
+          walkIn.type = "button";
+          walkIn.className = "pos-customer-option";
+          walkIn.textContent = "Walk-in (no customer)";
+          walkIn.addEventListener("click", () => setCustomer(""));
+          customerResults.appendChild(walkIn);
+
+          const hasAny = groups.accounts.length || groups.walks.length;
+          if (!hasAny) {
+            const emptyRow = document.createElement("p");
+            emptyRow.className = "help";
+            emptyRow.textContent = "No customer matches.";
+            customerResults.appendChild(emptyRow);
+          } else {
+            if (groups.accounts.length) {
+              const head = document.createElement("p");
+              head.className = "pos-customer-group";
+              head.textContent = "Account customers";
+              customerResults.appendChild(head);
+              groups.accounts.forEach(appendCustomerOption);
+            }
+            if (groups.walks.length) {
+              const head = document.createElement("p");
+              head.className = "pos-customer-group";
+              head.textContent = "Walk customers";
+              customerResults.appendChild(head);
+              groups.walks.forEach(appendCustomerOption);
+            }
+          }
+          customerResults.hidden = false;
+        }
+
+        let category = "";
+        let brand = "";
+        let cart = [];
+        let splitOn = false;
+        let paidTouched = false;
+        let payMode = "all";
+        let shown = PAGE;
+        let matches = [];
+        let searchTimer = null;
+
+        function findProduct(id) {
+          return catalog.find((row) => String(row.id) === String(id));
+        }
+
+        function unitPrice(value) {
+          const n = Number(value);
+          if (!Number.isFinite(n) || n < 0) return "0.000000";
+          return n.toFixed(6);
+        }
+
+        function lineTotal(line) {
+          return Number(line.quantity) * Number(line.count) * Number(line.unit_price);
+        }
+
+        function cartTotal() {
+          return cart.reduce((sum, line) => sum + lineTotal(line), 0);
+        }
+
+        function discountValue() {
+          return Math.max(0, Number(discountInput && discountInput.value) || 0);
+        }
+
+        function netTotal() {
+          return Math.max(0, cartTotal() - discountValue());
+        }
+
+        function sizeUnitPrice(line) {
+          return Number(line.quantity) * Number(line.unit_price);
+        }
+
+        function selectedAccount() {
+          return form.querySelector("input[name='account']:checked");
+        }
+
+        function splitTotal() {
+          return payInputs().reduce((sum, input) => sum + (Number(input.value) || 0), 0);
+        }
+
+        function paidAmount() {
+          return splitOn ? splitTotal() : (Number(amountPaid.value) || 0);
+        }
+
+        function creditAmount() {
+          return Math.max(0, netTotal() - paidAmount());
+        }
+
+        function paintPayMode() {
+          const hasCustomer = Boolean(customerField.value);
+          if (payModeBox) payModeBox.hidden = !hasCustomer;
+          if (creditHint) creditHint.hidden = hasCustomer || cart.length === 0;
+          if (payAllBtn) payAllBtn.classList.toggle("is-on", payMode === "all");
+          if (paySomeBtn) paySomeBtn.classList.toggle("is-on", payMode === "some");
+          if (payCreditBtn) payCreditBtn.classList.toggle("is-on", payMode === "credit");
+          const onCredit = hasCustomer && payMode === "credit";
+          if (paidField) paidField.hidden = onCredit;
+          if (accountsBox) accountsBox.hidden = onCredit;
+          if (splitToggle) splitToggle.hidden = onCredit;
+          if (amountPaid) amountPaid.readOnly = payMode === "all";
+          if (paidLabel) {
+            paidLabel.textContent = payMode === "some" ? "Amount paid now ($)" : "Amount paid ($)";
+          }
+        }
+
+        function updateCreditLine() {
+          const credit = creditAmount();
+          const show = Boolean(customerField.value) && credit > 0.001;
+          if (creditRow) creditRow.hidden = !show;
+          if (creditEl) creditEl.textContent = "$" + credit.toFixed(2);
+          if (!creditNote) return;
+          const customer = customerField.value ? findCustomer(customerField.value) : null;
+          const name = customer ? customer.name : "This customer";
+          if (payMode === "credit" && customerField.value) {
+            creditNote.hidden = false;
+            creditNote.textContent =
+              name + " pays nothing now. $" + credit.toFixed(2) +
+              " is added to what they owe. / Lacag lama qaadayo, waa dayn.";
+          } else if (show && payMode === "some") {
+            creditNote.hidden = false;
+            creditNote.textContent =
+              "They pay $" + paidAmount().toFixed(2) + " now. $" +
+              credit.toFixed(2) + " stays on credit.";
+          } else {
+            creditNote.hidden = true;
+            creditNote.textContent = "";
+          }
+          if (charge && form.dataset.submitting !== "1") {
+            charge.textContent = payMode === "credit" && customerField.value
+              ? "Give on credit"
+              : "Charge";
+          }
+        }
+
+        function setPayMode(mode) {
+          if ((mode === "some" || mode === "credit") && !customerField.value) mode = "all";
+          payMode = mode;
+          if (mode === "credit" && splitOn) {
+            splitOn = false;
+            splitBox.hidden = true;
+            singleBox.hidden = false;
+            payInputs().forEach((input) => {
+              input.disabled = true;
+              input.value = "";
+            });
+            if (splitToggle) splitToggle.textContent = "Split across accounts";
+          }
+          if (mode === "credit") {
+            paidTouched = true;
+            amountPaid.value = "0.00";
+          } else if (mode === "some") {
+            paidTouched = true;
+            const due = netTotal();
+            const current = Number(amountPaid.value);
+            if (!amountPaid.value || current <= 0.001 || Math.abs(current - due) < 0.001) {
+              amountPaid.value = "";
+            }
+          } else {
+            paidTouched = false;
+          }
+          paintPayMode();
+          syncPaid();
+          charge.disabled = !canCharge();
+          if (mode === "some" && amountPaid) amountPaid.focus();
+        }
+
+        function syncPaid() {
+          const due = netTotal();
+          if (payMode === "credit") {
+            amountPaid.value = due ? "0.00" : "";
+            paidTouched = true;
+          } else if (!paidTouched) {
+            amountPaid.value = due ? due.toFixed(2) : "";
+            if (splitOn) {
+              payInputs().forEach((input) => { input.value = ""; });
+              const cash = payInputs().find((input) => {
+                const label = form.querySelector("label[for='" + input.id + "']");
+                return label && label.textContent.toLowerCase().includes("cash");
+              }) || payInputs()[payInputs().length - 1];
+              if (cash && due) cash.value = due.toFixed(2);
+            }
+          }
+          const off = discountValue();
+          if (subtotalRow) subtotalRow.hidden = off <= 0.001;
+          if (subtotalEl) subtotalEl.textContent = "$" + cartTotal().toFixed(2);
+          total.textContent = "$" + due.toFixed(2);
+          if (totalSplit) totalSplit.textContent = "$" + due.toFixed(2);
+          if (paidNow) paidNow.textContent = "$" + paidAmount().toFixed(2);
+          paintPayMode();
+          updateCreditLine();
+        }
+
+        function canCharge() {
+          if (cart.length === 0) return false;
+          if (!splitOn && !selectedAccount()) return false;
+          if (payMode === "credit" && !customerField.value) return false;
+          const paid = paidAmount();
+          const due = netTotal() - paid;
+          if (discountValue() - cartTotal() > 0.001) return false;
+          if (paid < 0 || paid - netTotal() > 0.001) return false;
+          if (payMode === "some" && due > 0.001 && paid <= 0.001) return false;
+          if (due > 0.001 && !customerField.value) return false;
+          return true;
+        }
+
+        function setSplitMode(on) {
+          splitOn = on;
+          splitBox.hidden = !on;
+          singleBox.hidden = on;
+          payInputs().forEach((input) => {
+            input.disabled = !on;
+            if (!on) input.value = "";
+          });
+          splitToggle.textContent = on ? "Use one account" : "Split across accounts";
+          if (payMode === "all") paidTouched = false;
+          syncPaid();
+          charge.disabled = !canCharge();
+        }
+
+        function renderCart() {
+          lines.innerHTML = "";
+          cart.forEach((line, index) => {
+            const product = findProduct(line.product);
+            const row = document.createElement("div");
+            row.className = "pos-line";
+            const info = document.createElement("div");
+            const title = document.createElement("strong");
+            title.textContent = product ? product.name : "Product";
+            const meta = document.createElement("span");
+            meta.className = "muted";
+            meta.textContent = line.label + " · $" + lineTotal(line).toFixed(2);
+            info.append(title, meta);
+            const price = document.createElement("input");
+            price.type = "number";
+            price.className = "pos-price";
+            price.min = "0";
+            price.step = "0.01";
+            price.inputMode = "decimal";
+            price.setAttribute("aria-label", "Price");
+            price.value = sizeUnitPrice(line).toFixed(2);
+            price.addEventListener("change", () => setLinePrice(index, price.value));
+            const qty = document.createElement("div");
+            qty.className = "pos-qty";
+            const minus = document.createElement("button");
+            minus.type = "button";
+            minus.className = "button tiny";
+            minus.textContent = "−";
+            minus.addEventListener("click", () => changeCount(index, -1));
+            const count = document.createElement("input");
+            count.type = "number";
+            count.className = "pos-count";
+            count.min = "1";
+            count.step = "1";
+            count.inputMode = "numeric";
+            count.value = String(line.count);
+            count.setAttribute("aria-label", "Quantity");
+            count.addEventListener("change", () => setCount(index, count.value));
+            const plus = document.createElement("button");
+            plus.type = "button";
+            plus.className = "button tiny";
+            plus.textContent = "+";
+            plus.addEventListener("click", () => changeCount(index, 1));
+            qty.append(minus, count, plus);
+            row.append(info, price, qty);
+            lines.appendChild(row);
+          });
+          empty.hidden = cart.length > 0;
+          syncPaid();
+          charge.disabled = !canCharge();
+          if (holdBtn) holdBtn.disabled = cart.length === 0;
+          if (printBtn) printBtn.disabled = cart.length === 0;
+          if (printNote && cart.length === 0) printNote.hidden = true;
+        }
+
+        function setLinePrice(index, value) {
+          const next = Number(value);
+          if (!Number.isFinite(next) || next < 0) return;
+          const qty = Number(cart[index].quantity) || 1;
+          cart[index].unit_price = unitPrice(next / qty);
+          if (payMode === "all") paidTouched = false;
+          renderCart();
+        }
+
+        function setCount(index, value) {
+          const next = Math.floor(Number(value));
+          if (!next || next < 1) cart.splice(index, 1);
+          else cart[index].count = next;
+          renderCart();
+        }
+
+        function clearSale() {
+          cart = [];
+          payMode = "all";
+          paidTouched = false;
+          setSplitMode(false);
+          setCustomer("");
+          const accounts = form.querySelectorAll("input[name='account']");
+          if (accounts.length) accounts[accounts.length - 1].checked = true;
+          amountPaid.value = "";
+          if (deliveredBy) deliveredBy.value = "";
+          if (discountInput) discountInput.value = "";
+          payInputs().forEach((input) => { input.value = ""; });
+          picker.hidden = true;
+          if (customerResults) customerResults.hidden = true;
+          if (search) {
+            search.value = "";
+            if (clearBtn) clearBtn.hidden = true;
+          }
+          fields.innerHTML = "";
+          form.dataset.submitting = "";
+          renderGrid(true);
+          renderCart();
+        }
+
+        function applyHold(hold) {
+          cart = (hold.cart || []).map((line) => ({
+            product: line.product,
+            quantity: line.quantity,
+            label: line.label || line.quantity,
+            count: line.count,
+            unit_price: unitPrice(line.unit_price),
+            stock_size: line.stock_size || "",
+          }));
+          setSplitMode(Boolean(hold.split_on));
+          if (hold.customer) setCustomer(String(hold.customer));
+          else setCustomer("");
+          if (hold.account) {
+            const radio = form.querySelector("input[name='account'][value='" + hold.account + "']");
+            if (radio) radio.checked = true;
+          }
+          if (hold.split_on && hold.pays) {
+            paidTouched = true;
+            payInputs().forEach((input) => {
+              const key = input.name;
+              input.value = hold.pays[key] || hold.pays[input.id] || "";
+            });
+          } else if (hold.amount_paid) {
+            paidTouched = true;
+            amountPaid.value = hold.amount_paid;
+          } else {
+            paidTouched = false;
+          }
+          if (hold.pay_mode === "credit" || hold.pay_mode === "some" || hold.pay_mode === "all") {
+            payMode = hold.customer || hold.pay_mode === "all" ? hold.pay_mode : "all";
+            if (payMode === "credit") {
+              paidTouched = true;
+              amountPaid.value = "0.00";
+            }
+          }
+          if (discountInput) discountInput.value = hold.discount || "";
+          if (deliveredBy) deliveredBy.value = hold.delivered_by || "";
+          renderCart();
+        }
+
+        function renderHolds() {
+          if (!holdsBox || !holdsList) return;
+          holdsList.innerHTML = "";
+          if (!holds.length) {
+            holdsBox.hidden = true;
+            return;
+          }
+          holdsBox.hidden = false;
+          holds.forEach((hold) => {
+            const row = document.createElement("div");
+            row.className = "pos-hold-row";
+            const info = document.createElement("div");
+            info.innerHTML =
+              "<strong>" + (hold.label || "Held sale") + "</strong>" +
+              "<span>$" + Number(hold.total || 0).toFixed(2) +
+              " · " + (hold.item_count || 0) + " item(s) · " + (hold.saved_at || "") + "</span>";
+            const actions = document.createElement("div");
+            actions.className = "pos-hold-actions";
+            const resume = document.createElement("button");
+            resume.type = "button";
+            resume.className = "button tiny";
+            resume.textContent = "Resume";
+            resume.addEventListener("click", () => resumeHold(hold.id));
+            const discard = document.createElement("button");
+            discard.type = "button";
+            discard.className = "button tiny secondary";
+            discard.textContent = "Discard";
+            discard.addEventListener("click", () => discardHold(hold.id));
+            actions.append(resume, discard);
+            row.append(info, actions);
+            holdsList.appendChild(row);
+          });
+        }
+
+        function resumeHold(holdId) {
+          if (cart.length && !confirm("Replace current cart with the held sale?")) return;
+          const local = holds.find((row) => String(row.id) === String(holdId));
+          const body = new URLSearchParams();
+          body.set("csrfmiddlewaretoken", csrfToken());
+          fetch(holdUrl.replace(/\/$/, "") + "/" + holdId + "/resume/", {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/x-www-form-urlencoded",
+              "X-CSRFToken": csrfToken(),
+            },
+            body: body.toString(),
+            credentials: "same-origin",
+          })
+            .then(async (response) => {
+              let data = {};
+              try {
+                data = await response.json();
+              } catch (error) {
+                data = {};
+              }
+              if (!response.ok || !data.ok) {
+                // Fall back to the held sale still in this page if the server missed it.
+                if (local) {
+                  holds = holds.filter((row) => String(row.id) !== String(holdId));
+                  renderHolds();
+                  applyHold(local);
+                  return;
+                }
+                alert(data.error || "Could not resume held sale.");
+                return;
+              }
+              holds = data.holds || [];
+              renderHolds();
+              applyHold(data.hold);
+            })
+            .catch(() => {
+              if (local) {
+                holds = holds.filter((row) => String(row.id) !== String(holdId));
+                renderHolds();
+                applyHold(local);
+                return;
+              }
+              alert("Could not resume held sale.");
+            });
+        }
+
+        function discardHold(holdId) {
+          if (!confirm("Discard this held sale?")) return;
+          const body = new URLSearchParams();
+          body.set("csrfmiddlewaretoken", csrfToken());
+          fetch(holdUrl.replace(/\/$/, "") + "/" + holdId + "/discard/", {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/x-www-form-urlencoded",
+              "X-CSRFToken": csrfToken(),
+            },
+            body: body.toString(),
+            credentials: "same-origin",
+          })
+            .then(async (response) => {
+              let data = {};
+              try {
+                data = await response.json();
+              } catch (error) {
+                data = {};
+              }
+              if (!response.ok || !data.ok) {
+                holds = holds.filter((row) => String(row.id) !== String(holdId));
+                renderHolds();
+                return;
+              }
+              holds = data.holds || [];
+              renderHolds();
+            })
+            .catch(() => {
+              holds = holds.filter((row) => String(row.id) !== String(holdId));
+              renderHolds();
+            });
+        }
+
+        function accountLabel(input) {
+          if (!input) return "";
+          const label = input.closest("label");
+          const name = label ? label.querySelector("strong") : null;
+          return name ? name.textContent.trim() : "";
+        }
+
+        function fillPrintSheet() {
+          if (!printSheet) return;
+          printSheet.replaceChildren();
+          const head = document.createElement("header");
+          const title = document.createElement("h1");
+          title.textContent = shopName || "Kayd Store";
+          head.appendChild(title);
+          if (shopPhone) {
+            const phone = document.createElement("p");
+            phone.textContent = shopPhone;
+            head.appendChild(phone);
+          }
+          const stamp = document.createElement("p");
+          stamp.className = "pos-print-stamp";
+          stamp.textContent = "NOT CHARGED";
+          head.appendChild(stamp);
+          const when = document.createElement("p");
+          when.textContent = new Date().toLocaleString();
+          head.appendChild(when);
+          printSheet.appendChild(head);
+
+          const customer = customerField.value ? findCustomer(customerField.value) : null;
+          const who = document.createElement("p");
+          who.className = "pos-print-who";
+          who.textContent = customer
+            ? customer.name + (customer.phone ? " · " + customer.phone : "")
+            : "Walk-in";
+          printSheet.appendChild(who);
+          const driver = deliveredBy ? deliveredBy.value.trim() : "";
+          if (driver) {
+            const delivery = document.createElement("p");
+            delivery.className = "pos-print-who";
+            delivery.textContent = "Delivered by " + driver;
+            printSheet.appendChild(delivery);
+          }
+
+          const table = document.createElement("table");
+          cart.forEach((line) => {
+            const product = findProduct(line.product);
+            const row = document.createElement("tr");
+            const item = document.createElement("td");
+            item.textContent = (product ? product.name : "Product") + " · " + line.label + " × " + line.count;
+            const money = document.createElement("td");
+            money.textContent = "$" + lineTotal(line).toFixed(2);
+            row.append(item, money);
+            table.appendChild(row);
+          });
+          printSheet.appendChild(table);
+
+          const totals = document.createElement("div");
+          totals.className = "pos-print-totals";
+          const gross = cartTotal();
+          const off = discountValue();
+          const due = netTotal();
+          const paid = paidAmount();
+          function totalRow(label, value) {
+            const row = document.createElement("p");
+            const name = document.createElement("span");
+            name.textContent = label;
+            const amount = document.createElement("strong");
+            amount.textContent = value;
+            row.append(name, amount);
+            totals.appendChild(row);
+          }
+          if (off > 0.001) {
+            totalRow("Subtotal", "$" + gross.toFixed(2));
+            totalRow("Discount", "−$" + off.toFixed(2));
+          }
+          totalRow("Total", "$" + due.toFixed(2));
+          if (paid > 0.001) {
+            if (splitOn) {
+              payInputs().forEach((input) => {
+                const amount = Number(input.value) || 0;
+                if (amount > 0) totalRow(accountLabel(input), "$" + amount.toFixed(2));
+              });
+            } else {
+              const account = selectedAccount();
+              if (account) totalRow(accountLabel(account), "$" + paid.toFixed(2));
+            }
+          }
+          if (due - paid > 0.001) totalRow("On credit", "$" + (due - paid).toFixed(2));
+          const foot = document.createElement("p");
+          foot.className = "pos-print-foot";
+          foot.textContent = "Preview only. Money is not taken until you press Charge. You can still update this cart.";
+          totals.appendChild(foot);
+          printSheet.appendChild(totals);
+        }
+
+        function printCart() {
+          if (!cart.length) return;
+          fillPrintSheet();
+          if (printNote) printNote.hidden = false;
+          window.print();
+        }
+
+        function changeCount(index, delta) {
+          cart[index].count = Number(cart[index].count) + delta;
+          if (cart[index].count <= 0) cart.splice(index, 1);
+          renderCart();
+        }
+
+        function sizePrice(product, unit, stockSize) {
+          if (unit.pack === "carton" || unit.pack === "bottle") return Number(unit.price || 0);
+          if (stockSize && Number(stockSize.price) > 0) {
+            return Number(unit.quantity) * Number(stockSize.price);
+          }
+          const own = Number(unit.price || 0);
+          if (own > 0) return own;
+          return Number(unit.quantity) * Number(product.selling_price);
+        }
+
+        function perStockPrice(product, unit, stockSize) {
+          const qty = Number(unit.quantity);
+          if (unit.pack === "carton" && qty > 0) return unitPrice(Number(unit.price || 0) / qty);
+          if (unit.pack === "bottle") return unitPrice(unit.price || 0);
+          if (stockSize && Number(stockSize.price) > 0) return unitPrice(stockSize.price);
+          const own = Number(unit.price || 0);
+          if (own > 0 && qty > 0) return unitPrice(own / qty);
+          return unitPrice(product.selling_price);
+        }
+
+        function packUnit(size, kind) {
+          const per = Number(size.per || 1);
+          if (kind === "carton") {
+            return {
+              quantity: String(per),
+              label: size.label + " carton",
+              price: size.carton,
+              pack: "carton",
+            };
+          }
+          return {
+            quantity: "1",
+            label: size.label,
+            price: size.price,
+            pack: "bottle",
+          };
+        }
+
+        function addLine(product, unit, stockSize) {
+          const sizeId = stockSize ? String(stockSize.id) : "";
+          const existing = cart.find((line) =>
+            String(line.product) === String(product.id) &&
+            String(line.quantity) === String(unit.quantity) &&
+            String(line.stock_size || "") === sizeId
+          );
+          if (existing) existing.count = Number(existing.count) + 1;
+          else cart.push({
+            product: product.id,
+            quantity: unit.quantity,
+            label: stockSize && unit.pack === "bottle"
+              ? unit.label
+              : (stockSize ? stockSize.label + " · " : "") + unit.label,
+            count: 1,
+            unit_price: perStockPrice(product, unit, stockSize),
+            stock_size: sizeId,
+          });
+          picker.hidden = true;
+          renderCart();
+          const card = grid.querySelector('[data-id="' + product.id + '"]');
+          if (card) {
+            card.classList.add("is-added");
+            setTimeout(() => card.classList.remove("is-added"), 350);
+          }
+        }
+
+        function chooseSellSize(product, stockSize) {
+          if (!product.sale_units.length) return;
+          if (product.sale_units.length === 1) {
+            addLine(product, product.sale_units[0], stockSize);
+            return;
+          }
+          picker.hidden = false;
+          pickerName.textContent = product.name;
+          pickerMeta.textContent =
+            (stockSize ? stockSize.label + " · " : "") +
+            product.package + " · $" + Number(product.selling_price).toFixed(2) + " / " + product.stock_unit;
+          pickerSizes.innerHTML = "";
+          product.sale_units.forEach((unit) => {
+            const button = document.createElement("button");
+            button.type = "button";
+            button.className = "button secondary";
+            const price = sizePrice(product, unit, stockSize);
+            button.textContent = unit.label + " · $" + price.toFixed(2);
+            button.addEventListener("click", () => addLine(product, unit, stockSize));
+            pickerSizes.appendChild(button);
+          });
+        }
+
+        function showBottleSizes(product) {
+          picker.hidden = false;
+          pickerName.textContent = product.name;
+          pickerMeta.textContent = "Xabo ama kartoon?";
+          pickerSizes.innerHTML = "";
+          product.stock_sizes.forEach((size) => {
+            const packs = size.packs || [];
+            if (packs.length) {
+              const bottle = packUnit(size, "bottle");
+              const bottleButton = document.createElement("button");
+              bottleButton.type = "button";
+              bottleButton.className = "button secondary";
+              bottleButton.textContent = bottle.label + " · $" + Number(bottle.price || 0).toFixed(2);
+              if (Number(size.on_hand) < 1) bottleButton.disabled = true;
+              bottleButton.addEventListener("click", () => addLine(product, bottle, size));
+              pickerSizes.appendChild(bottleButton);
+              packs.forEach((pack) => {
+                const unit = {
+                  quantity: String(pack.pieces),
+                  label: size.label + " carton of " + pack.pieces,
+                  price: pack.price,
+                  pack: "carton",
+                };
+                const button = document.createElement("button");
+                button.type = "button";
+                button.className = "button secondary";
+                button.textContent = unit.label + " · $" + Number(pack.price || 0).toFixed(2);
+                if (Number(size.on_hand) < Number(pack.pieces)) button.disabled = true;
+                button.addEventListener("click", () => addLine(product, unit, size));
+                pickerSizes.appendChild(button);
+              });
+              return;
+            }
+            const per = Number(size.per || 1);
+            if (per > 1) {
+              ["bottle", "carton"].forEach((kind) => {
+                const unit = packUnit(size, kind);
+                const button = document.createElement("button");
+                button.type = "button";
+                button.className = "button secondary";
+                const need = kind === "carton" ? per : 1;
+                button.textContent = unit.label + " · $" + Number(unit.price || 0).toFixed(2);
+                if (Number(size.on_hand) < need) button.disabled = true;
+                button.addEventListener("click", () => addLine(product, unit, size));
+                pickerSizes.appendChild(button);
+              });
+              return;
+            }
+            const button = document.createElement("button");
+            button.type = "button";
+            button.className = "button secondary";
+            let text = size.label + " · " + size.on_hand + " " + product.stock_unit;
+            if (Number(size.price) > 0) text += " · $" + Number(size.price).toFixed(2);
+            button.textContent = text;
+            if (Number(size.on_hand) <= 0) button.disabled = true;
+            button.addEventListener("click", () => chooseSellSize(product, size));
+            pickerSizes.appendChild(button);
+          });
+        }
+
+        function openProduct(product) {
+          if (product.stock_sizes && product.stock_sizes.length) {
+            showBottleSizes(product);
+            return;
+          }
+          chooseSellSize(product, null);
+        }
+
+        function filtered() {
+          const query = search.value.trim().toLowerCase();
+          const hide = hideEmpty.checked;
+          return catalog.filter((product) => {
+            if (category && product.category !== category) return false;
+            if (brand && (product.brand || "") !== brand) return false;
+            // Only hide empty stock when browsing — keep matches visible while searching.
+            if (hide && !query && !product.in_stock) return false;
+            if (query) {
+              const hit =
+                nameStartsWithQuery(product.name, query) ||
+                startsWithToken(product.category, query) ||
+                startsWithToken(product.brand, query) ||
+                startsWithToken(product.subcategory, query) ||
+                startsWithToken(product.package, query);
+              if (!hit) return false;
+            }
+            return true;
+          });
+        }
+
+        function renderGrid(reset) {
+          if (reset) shown = PAGE;
+          matches = filtered();
+          const slice = matches.slice(0, shown);
+          const frag = document.createDocumentFragment();
+          slice.forEach((product) => {
+            const button = document.createElement("button");
+            button.type = "button";
+            button.className = "pos-card";
+            button.dataset.id = product.id;
+            if (!product.sale_units.length || !product.in_stock) button.classList.add("is-disabled");
+            const name = document.createElement("strong");
+            name.textContent = product.name;
+            const meta = document.createElement("span");
+            meta.className = "pos-card-meta";
+            meta.textContent = (product.brand ? product.brand + " · " : "") + product.category;
+            const stock = document.createElement("span");
+            stock.className = product.in_stock ? "pos-card-stock" : "pos-card-stock is-out";
+            stock.textContent = product.stock_sizes && product.stock_sizes.length
+              ? product.stock_sizes.map((size) => {
+                  const packs = size.packs || [];
+                  if (packs.length > 1) return size.label + " " + size.on_hand;
+                  const per = Number(size.per || 1);
+                  if (per > 1) {
+                    return size.label + " " + size.cartons + " ctn + " + size.loose;
+                  }
+                  return size.label + " " + size.on_hand;
+                }).join(" · ")
+              : (product.in_stock
+                ? product.on_hand + " " + product.stock_unit
+                : "Out of stock");
+            const price = document.createElement("em");
+            price.textContent = "$" + Number(product.selling_price).toFixed(2) + "/" + product.stock_unit;
+            button.append(name, meta, stock, price);
+            button.addEventListener("click", () => openProduct(product));
+            frag.appendChild(button);
+          });
+          grid.innerHTML = "";
+          grid.appendChild(frag);
+          countEl.textContent = matches.length
+            ? "Showing " + slice.length + " of " + matches.length + " products"
+            : "No products match";
+          moreBtn.hidden = slice.length >= matches.length;
+          clearBtn.hidden = !search.value.trim();
+        }
+
+        function categoryNames() {
+          const names = [];
+          catalog.forEach((product) => {
+            if (!names.includes(product.category)) names.push(product.category);
+          });
+          return names.sort((a, b) => a.localeCompare(b));
+        }
+
+        function brandNames() {
+          const names = [];
+          catalog.forEach((product) => {
+            if (category && product.category !== category) return;
+            if (!product.brand) return;
+            if (!names.includes(product.brand)) names.push(product.brand);
+          });
+          return names.sort((a, b) => a.localeCompare(b));
+        }
+
+        function renderChips() {
+          chips.innerHTML = "";
+          [["", "All"]].concat(categoryNames().map((name) => [name, name])).forEach(([value, label]) => {
+            const button = document.createElement("button");
+            button.type = "button";
+            button.className = "button tiny" + (category === value ? " is-on" : "");
+            button.textContent = label;
+            button.addEventListener("click", () => {
+              category = value;
+              brand = "";
+              renderChips();
+              renderBrands();
+              renderGrid(true);
+              search.focus();
+            });
+            chips.appendChild(button);
+          });
+        }
+
+        function renderBrands() {
+          const names = brandNames();
+          if (!category || !names.length) {
+            brandChips.hidden = true;
+            brandChips.innerHTML = "";
+            return;
+          }
+          brandChips.hidden = false;
+          brandChips.innerHTML = "";
+          [["", "All brands"]].concat(names.map((name) => [name, name])).forEach(([value, label]) => {
+            const button = document.createElement("button");
+            button.type = "button";
+            button.className = "button tiny" + (brand === value ? " is-on" : "");
+            button.textContent = label;
+            button.addEventListener("click", () => {
+              brand = value;
+              renderBrands();
+              renderGrid(true);
+              search.focus();
+            });
+            brandChips.appendChild(button);
+          });
+        }
+
+        function scheduleSearch() {
+          clearTimeout(searchTimer);
+          searchTimer = setTimeout(() => renderGrid(true), 80);
+        }
+
+        form.querySelectorAll("input[name='account']").forEach((input) => {
+          input.addEventListener("change", () => {
+            charge.disabled = !canCharge();
+          });
+        });
+        amountPaid.addEventListener("input", () => {
+          paidTouched = true;
+          if (payMode === "credit") payMode = "some";
+          syncPaid();
+          charge.disabled = !canCharge();
+        });
+        payInputs().forEach((input) => {
+          input.addEventListener("input", () => {
+            paidTouched = true;
+            if (paidNow) paidNow.textContent = "$" + splitTotal().toFixed(2);
+            charge.disabled = !canCharge();
+          });
+        });
+        customerField.addEventListener("change", () => {
+          showCustomerInfo();
+          charge.disabled = !canCharge();
+        });
+        customerSearch.addEventListener("input", () => {
+          if (customerField.value) {
+            const selected = findCustomer(customerField.value);
+            const label = selected
+              ? selected.name + (selected.phone ? " · " + selected.phone : "")
+              : "";
+            if (customerSearch.value !== label) customerField.value = "";
+          }
+          customerClear.hidden = !customerSearch.value.trim() && !customerField.value;
+          renderCustomerResults(customerSearch.value, true);
+          showCustomerInfo();
+        });
+        customerSearch.addEventListener("focus", () => {
+          renderCustomerResults(customerSearch.value, true);
+        });
+        customerSearch.addEventListener("keydown", (event) => {
+          if (event.key === "Escape") {
+            customerResults.hidden = true;
+            return;
+          }
+          if (event.key === "Enter") {
+            event.preventDefault();
+            const groups = filterCustomers(customerSearch.value);
+            const first = groups.accounts[0] || groups.walks[0];
+            if (first) setCustomer(String(first.id));
+          }
+        });
+        customerClear.addEventListener("click", () => {
+          setCustomer("");
+          customerSearch.focus();
+        });
+        customerNewBtn.addEventListener("click", () => {
+          customerResults.hidden = true;
+          customerCreate.hidden = false;
+          newError.hidden = true;
+          newName.value = customerSearch.value.trim();
+          newPhone.value = "";
+          newName.focus();
+        });
+        newCancel.addEventListener("click", () => {
+          customerCreate.hidden = true;
+          newError.hidden = true;
+        });
+        newSave.addEventListener("click", () => {
+          const name = newName.value.trim();
+          const phone = newPhone.value.trim();
+          if (!name) {
+            newError.textContent = "Enter the walk customer name.";
+            newError.hidden = false;
+            return;
+          }
+          newSave.disabled = true;
+          const body = new URLSearchParams();
+          body.set("name", name);
+          body.set("phone", phone);
+          body.set("csrfmiddlewaretoken", csrfToken());
+          fetch(quickUrl, {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/x-www-form-urlencoded",
+              "X-CSRFToken": csrfToken(),
+            },
+            body: body.toString(),
+          })
+            .then((response) => response.json().then((data) => ({ ok: response.ok, data })))
+            .then(({ ok, data }) => {
+              newSave.disabled = false;
+              if (!ok || !data.ok) {
+                newError.textContent = (data && data.error) || "Could not save customer.";
+                newError.hidden = false;
+                return;
+              }
+              rememberCustomer(data.customer);
+              customerCreate.hidden = true;
+              newError.hidden = true;
+              setCustomer(String(data.customer.id));
+            })
+            .catch(() => {
+              newSave.disabled = false;
+              newError.textContent = "Could not save customer.";
+              newError.hidden = false;
+            });
+        });
+        document.addEventListener("click", (event) => {
+          if (!event.target.closest(".pos-customer-field")) {
+            customerResults.hidden = true;
+          }
+        });
+        splitToggle.addEventListener("click", () => setSplitMode(!splitOn));
+        const smsNote = document.getElementById("pos-sms-note");
+        const smsIds = document.getElementById("pos-sms-ids");
+        const smsUrlNode = document.getElementById("pos-sms-url");
+        const smsUrl = smsUrlNode ? JSON.parse(smsUrlNode.textContent) : "";
+        let smsKey = "";
+        const waitingNote = smsNote ? smsNote.textContent : "";
+
+        function showSmsNote(text, ok) {
+          if (!smsNote) return;
+          smsNote.hidden = !text;
+          smsNote.textContent = text || "";
+          smsNote.classList.toggle("is-ok", Boolean(ok));
+          smsNote.classList.toggle("is-bad", text && ok === false);
+        }
+
+        function writeSmsIds(messages) {
+          if (!smsIds) return;
+          smsIds.replaceChildren();
+          messages.forEach((msg) => {
+            const input = document.createElement("input");
+            input.type = "hidden";
+            input.name = "sms_id";
+            input.value = msg.id;
+            smsIds.appendChild(input);
+          });
+        }
+
+        function applySmsMessages(messages) {
+          writeSmsIds(messages);
+          if (!messages.length) {
+            showSmsNote(waitingNote, null);
+            return;
+          }
+          paidTouched = true;
+          if (messages.length === 1) {
+            const msg = messages[0];
+            if (splitOn) setSplitMode(false);
+            const radio = form.querySelector("input[name='account'][value='" + msg.account_id + "']");
+            if (radio) radio.checked = true;
+            const amount = Number(msg.amount);
+            const due = netTotal();
+            if (Math.abs(amount - due) > 0.02 && customerField.value) {
+              setPayMode("some");
+            } else if (payMode === "credit") {
+              setPayMode("all");
+            }
+            amountPaid.value = amount.toFixed(2);
+            paidTouched = true;
+            syncPaid();
+            showSmsNote(msg.service_label + " $" + amount.toFixed(2) + (msg.sender_phone ? " from " + msg.sender_phone : ""), true);
+            return;
+          }
+          if (!splitOn) setSplitMode(true);
+          paidTouched = true;
+          payInputs().forEach((input) => { input.value = ""; });
+          messages.forEach((msg) => {
+            const input = form.querySelector("#pay-" + msg.account_id);
+            if (input) input.value = Number(msg.amount).toFixed(2);
+          });
+          syncPaid();
+          showSmsNote(messages.map((msg) => msg.service_label + " $" + Number(msg.amount).toFixed(2)).join(" · "), true);
+        }
+
+        function pollSms() {
+          if (!smsUrl) return;
+          fetch(smsUrl)
+            .then((response) => response.json())
+            .then((data) => {
+              const messages = (data.messages || []).slice(0, 1);
+              const key = messages.map((msg) => msg.id).join(",");
+              if (key === smsKey) return;
+              smsKey = key;
+              applySmsMessages(messages);
+            })
+            .catch(() => showSmsNote("Could not reach the SMS listener.", false));
+        }
+        pollSms();
+        setInterval(pollSms, 2500);
+        if (payAllBtn) payAllBtn.addEventListener("click", () => setPayMode("all"));
+        if (paySomeBtn) paySomeBtn.addEventListener("click", () => setPayMode("some"));
+        if (payCreditBtn) payCreditBtn.addEventListener("click", () => setPayMode("credit"));
+        if (discountInput) {
+          discountInput.addEventListener("input", () => {
+            if (payMode === "all") paidTouched = false;
+            syncPaid();
+            charge.disabled = !canCharge();
+            if (holdBtn) holdBtn.disabled = cart.length === 0;
+            if (printBtn) printBtn.disabled = cart.length === 0;
+          });
+        }
+        if (holdBtn) {
+          holdBtn.addEventListener("click", () => {
+            if (!cart.length) return;
+            const pays = {};
+            payInputs().forEach((input) => { pays[input.name] = input.value; });
+            const account = selectedAccount();
+            fetch(holdUrl, {
+              method: "POST",
+              headers: {
+                "Content-Type": "application/json",
+                "X-CSRFToken": csrfToken(),
+              },
+              body: JSON.stringify({
+                cart: cart,
+                customer: customerField.value || "",
+                account: account ? account.value : "",
+                amount_paid: amountPaid.value || "",
+                delivered_by: deliveredBy ? deliveredBy.value || "" : "",
+                pay_mode: payMode,
+                discount: discountInput ? discountInput.value || "" : "",
+                split_on: splitOn,
+                pays: pays,
+              }),
+            })
+              .then((response) => response.json())
+              .then((data) => {
+                if (!data.ok) {
+                  alert(data.error || "Could not hold sale.");
+                  return;
+                }
+                holds = data.holds || [];
+                renderHolds();
+                clearSale();
+                search.focus();
+              })
+              .catch(() => alert("Could not hold sale."));
+          });
+        }
+        if (printBtn) {
+          printBtn.addEventListener("click", () => printCart());
+        }
+        if (newSaleBtn) {
+          newSaleBtn.addEventListener("click", () => {
+            if (cart.length && !confirm("Clear current cart and start for a new person?")) return;
+            clearSale();
+            search.focus();
+          });
+        }
+        search.addEventListener("input", scheduleSearch);
+        hideEmpty.addEventListener("change", () => renderGrid(true));
+        moreBtn.addEventListener("click", () => {
+          shown += PAGE;
+          renderGrid(false);
+        });
+        clearBtn.addEventListener("click", () => {
+          search.value = "";
+          renderGrid(true);
+          search.focus();
+        });
+        document.getElementById("pos-picker-close").addEventListener("click", () => {
+          picker.hidden = true;
+        });
+        search.addEventListener("keydown", (event) => {
+          if (event.key === "Escape") {
+            if (search.value) {
+              search.value = "";
+              renderGrid(true);
+            } else if (!picker.hidden) {
+              picker.hidden = true;
+            }
+            return;
+          }
+          if (event.key === "Enter") {
+            event.preventDefault();
+            const first = matches.find((p) => p.sale_units.length && p.in_stock) || matches[0];
+            if (first) openProduct(first);
+          }
+        });
+        form.addEventListener("submit", (event) => {
+          if (form.dataset.submitting === "1") {
+            event.preventDefault();
+            return;
+          }
+          if (!canCharge()) {
+            event.preventDefault();
+            resetChargeButton();
+            return;
+          }
+          form.dataset.submitting = "1";
+          charge.disabled = true;
+          charge.textContent = "Charging…";
+          if (!paidTouched) syncPaid();
+          if (!splitOn) {
+            payInputs().forEach((input) => {
+              input.disabled = false;
+              input.value = "";
+            });
+            const account = selectedAccount();
+            if (account) {
+              const target = form.querySelector("#pay-" + account.value);
+              if (target) target.value = amountPaid.value || "0";
+            }
+          }
+          fields.innerHTML = "";
+          const pairs = [
+            ["items-TOTAL_FORMS", String(cart.length)],
+            ["items-INITIAL_FORMS", "0"],
+            ["items-MIN_NUM_FORMS", "0"],
+            ["items-MAX_NUM_FORMS", "1000"],
+          ];
+          cart.forEach((line, index) => {
+            pairs.push(
+              ["items-" + index + "-id", ""],
+              ["items-" + index + "-product", line.product],
+              ["items-" + index + "-quantity", line.quantity],
+              ["items-" + index + "-count", line.count],
+              ["items-" + index + "-unit_price", unitPrice(line.unit_price)],
+              ["items-" + index + "-stock_size", line.stock_size || ""]
+            );
+          });
+          pairs.forEach(([name, value]) => {
+            const input = document.createElement("input");
+            input.type = "hidden";
+            input.name = name;
+            input.value = value;
+            fields.appendChild(input);
+          });
+        });
+
+        // Capture-phase: stop a second click from starting another submit.
+        charge.addEventListener(
+          "click",
+          (event) => {
+            if (form.dataset.submitting === "1") {
+              event.preventDefault();
+              event.stopImmediatePropagation();
+            }
+          },
+          true
+        );
+
+        function resetChargeButton() {
+          form.dataset.submitting = "";
+          charge.textContent = payMode === "credit" && customerField.value
+            ? "Give on credit"
+            : "Charge";
+          charge.disabled = !canCharge();
+        }
+
+        window.addEventListener("pageshow", (event) => {
+          // Back/forward cache must never restore a charged cart.
+          if (event.persisted) {
+            clearSale();
+            resetChargeButton();
+          }
+        });
+        resetChargeButton();
+
+        saved.forEach((line) => {
+          const product = findProduct(line.product);
+          const unit = product && product.sale_units.find((item) => String(item.quantity) === String(line.quantity));
+          const stockSize = product && product.stock_sizes && product.stock_sizes.find(
+            (size) => String(size.id) === String(line.stock_size || "")
+          );
+          cart.push({
+            product: line.product,
+            quantity: line.quantity,
+            label: (stockSize ? stockSize.label + " · " : "") + (unit ? unit.label : line.quantity),
+            count: line.count,
+            unit_price: unitPrice(line.unit_price),
+            stock_size: line.stock_size || "",
+          });
+        });
+        renderChips();
+        renderBrands();
+        renderGrid(true);
+        renderCart();
+        renderHolds();
+        if (customerField.value) setCustomer(customerField.value);
+        else showCustomerInfo();
+        search.focus();
+
+        // After Charge: land on empty POS, then print invoice and stay ready for the next sale.
+        const printSaleEl = document.getElementById("pos-print-sale");
+        let printSaleId = "";
+        try {
+          printSaleId = printSaleEl ? String(JSON.parse(printSaleEl.textContent) || "") : "";
+        } catch (error) {
+          printSaleId = "";
+        }
+        if (printSaleId && /^\d+$/.test(printSaleId)) {
+          clearSale();
+          const invoicePath = "{% url 'kayd_store:pos_invoice' 0 %}".replace("/0/", "/" + printSaleId + "/");
+          if (window.history && window.history.replaceState) {
+            window.history.replaceState(null, "", "{% url 'kayd_store:pos' %}");
+          }
+          window.location.replace(invoicePath + "?print=1&next=pos");
+        }
+      })();
+    </script>
+    {% endif %}
+  {% endif %}
+{% endblock %}

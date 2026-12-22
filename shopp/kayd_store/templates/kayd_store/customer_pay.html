@@ -1,0 +1,161 @@
+{% extends "kayd_store/base.html" %}
+
+{% block title %}Payment · {{ customer.name }}{% endblock %}
+
+{% block content %}
+  <div class="page-head">
+    <div>
+      <h1>Payment from {{ customer.name }}</h1>
+      <p class="intro">Balance due ${{ balance|floatformat:2 }}. Pay into one account, or split across Saad, eDahab, and Cash.</p>
+    </div>
+  </div>
+
+  <form method="post" class="card form" id="customer-pay-form">
+    {% csrf_token %}
+    {% if error %}<p class="error">{{ error }}</p>{% endif %}
+
+    <div class="field">
+      <label for="id_payment_date">Date</label>
+      <input id="id_payment_date" type="date" name="payment_date" value="{{ payment_date }}">
+    </div>
+
+    <div id="pay-single">
+      <div class="pos-accounts">
+        {% for account in accounts %}
+          <label class="pos-account">
+            <input type="radio" name="account" value="{{ account.pk }}" {% if forloop.last %}checked{% endif %}>
+            {{ account.name }}
+          </label>
+        {% endfor %}
+      </div>
+      <div class="field">
+        <label for="id_amount">Amount ($)</label>
+        <input id="id_amount" type="number" name="amount" step="0.01" min="0.01" inputmode="decimal" placeholder="0.00" value="{{ balance|floatformat:2 }}">
+      </div>
+    </div>
+
+    <p class="help">
+      <button type="button" class="button tiny secondary" id="pay-split-toggle">Split across accounts</button>
+    </p>
+
+    <div id="pay-split" hidden>
+      <p class="help">Type how much goes into each account.</p>
+      {% for account in accounts %}
+        <div class="field">
+          <label for="pay-{{ account.pk }}">{{ account.name }} ($)</label>
+          <input id="pay-{{ account.pk }}" class="pay-split-input" type="number" name="pay-{{ account.pk }}" step="0.01" min="0" inputmode="decimal" placeholder="0.00" disabled>
+        </div>
+      {% endfor %}
+    </div>
+
+    <p class="help sms-note" id="pay-sms-note">Listening for Zaad / eDahab SMS on the shop phone.</p>
+    <div id="pay-sms-ids"></div>
+
+    <div class="field">
+      <label for="id_notes">Notes</label>
+      <textarea id="id_notes" name="notes" rows="2">{{ notes }}</textarea>
+    </div>
+
+    <div class="actions">
+      <button type="submit">Save payment</button>
+      <a class="button secondary" href="{% url 'kayd_store:customer_detail' customer.pk %}">Cancel</a>
+    </div>
+  </form>
+
+  <script>
+    (function () {
+      const form = document.getElementById("customer-pay-form");
+      const single = document.getElementById("pay-single");
+      const split = document.getElementById("pay-split");
+      const toggle = document.getElementById("pay-split-toggle");
+      const amount = document.getElementById("id_amount");
+      const inputs = () => Array.from(form.querySelectorAll(".pay-split-input"));
+      let splitOn = false;
+
+      function setSplit(on) {
+        splitOn = on;
+        split.hidden = !on;
+        single.hidden = on;
+        inputs().forEach((input) => {
+          input.disabled = !on;
+          if (!on) input.value = "";
+        });
+        toggle.textContent = on ? "Use one account" : "Split across accounts";
+        if (on && amount.value) {
+          const cash = inputs().find((input) => {
+            const label = form.querySelector("label[for='" + input.id + "']");
+            return label && label.textContent.toLowerCase().includes("cash");
+          }) || inputs()[inputs().length - 1];
+          if (cash) cash.value = amount.value;
+        }
+      }
+
+      toggle.addEventListener("click", () => setSplit(!splitOn));
+      const smsNote = document.getElementById("pay-sms-note");
+      const smsIds = document.getElementById("pay-sms-ids");
+      let smsKey = "";
+
+      function applyPaySms(messages) {
+        smsIds.replaceChildren();
+        messages.forEach((msg) => {
+          const input = document.createElement("input");
+          input.type = "hidden";
+          input.name = "sms_id";
+          input.value = msg.id;
+          smsIds.appendChild(input);
+        });
+        if (!messages.length) {
+          smsNote.textContent = "Listening for Zaad / eDahab SMS on the shop phone.";
+          smsNote.className = "help sms-note";
+          return;
+        }
+        if (messages.length === 1) {
+          if (splitOn) setSplit(false);
+          const radio = form.querySelector("input[name='account'][value='" + messages[0].account_id + "']");
+          if (radio) radio.checked = true;
+          amount.value = Number(messages[0].amount).toFixed(2);
+        } else {
+          if (!splitOn) setSplit(true);
+          inputs().forEach((input) => { input.value = ""; });
+          messages.forEach((msg) => {
+            const input = form.querySelector("#pay-" + msg.account_id);
+            if (input) input.value = Number(msg.amount).toFixed(2);
+          });
+        }
+        smsNote.textContent = messages.map((msg) => msg.service_label + " $" + Number(msg.amount).toFixed(2) + (msg.sender_phone ? " from " + msg.sender_phone : "")).join(" · ");
+        smsNote.className = "help sms-note is-ok";
+      }
+
+      function pollPaySms() {
+        fetch("{% url 'kayd_store:payment_sms_pending' %}")
+          .then((response) => response.json())
+          .then((data) => {
+            const messages = (data.messages || []).slice(0, 1);
+            const key = messages.map((msg) => msg.id).join(",");
+            if (key === smsKey) return;
+            smsKey = key;
+            applyPaySms(messages);
+          })
+          .catch(() => {
+            smsNote.textContent = "Could not reach the SMS listener.";
+            smsNote.className = "help sms-note is-bad";
+          });
+      }
+      pollPaySms();
+      setInterval(pollPaySms, 2500);
+      form.addEventListener("submit", () => {
+        if (!splitOn) {
+          inputs().forEach((input) => {
+            input.disabled = false;
+            input.value = "";
+          });
+          const account = form.querySelector("input[name='account']:checked");
+          if (account) {
+            const target = form.querySelector("#pay-" + account.value);
+            if (target) target.value = amount.value || "";
+          }
+        }
+      });
+    })();
+  </script>
+{% endblock %}

@@ -1,0 +1,50 @@
+{% extends "kayd_store/base.html" %}
+
+{% block title %}SMS pay{% endblock %}
+
+{% block content %}
+  <div class="page-head">
+    <div>
+      <h1>SMS pay</h1>
+      <p class="intro">Zaad and eDahab SMS from the shop phone is read automatically. POS fills the payment when a new message arrives. Each message is used once.</p>
+      <p class="help">The shop phone sends each new SMS to {{ inbox_url }}</p>
+    </div>
+    <a class="button secondary" href="{% url 'kayd_store:pos' %}">Back to POS</a>
+  </div>
+  {% if rows %}
+    <div class="table-wrap card">
+      <table>
+        <thead>
+          <tr>
+            <th>When</th>
+            <th>Service</th>
+            <th>Amount</th>
+            <th>From</th>
+            <th>Used for</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for row in rows %}
+            <tr>
+              <td>{{ row.created_at|date:"d M Y H:i" }}</td>
+              <td>{{ row.get_service_display }}</td>
+              <td>${{ row.amount|floatformat:2 }}</td>
+              <td>{{ row.sender_phone|default:"—" }}</td>
+              <td>
+                {% if row.sale_id %}
+                  <a href="{% url 'kayd_store:pos_detail' row.sale_id %}">Sale #{{ row.sale_id }}</a>
+                {% elif row.customer_payment_id %}
+                  <a href="{% url 'kayd_store:customer_detail' row.customer_payment.customer_id %}">{{ row.customer_payment.customer.name }}</a>
+                {% else %}
+                  Waiting
+                {% endif %}
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% else %}
+    <section class="card empty"><p>Listening. No Zaad or eDahab SMS has arrived yet.</p></section>
+  {% endif %}
+{% endblock %}

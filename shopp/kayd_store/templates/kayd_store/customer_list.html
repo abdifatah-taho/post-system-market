@@ -1,0 +1,102 @@
+{% extends "kayd_store/base.html" %}
+
+{% block title %}Customers{% endblock %}
+
+{% block content %}
+  <div class="page-head">
+    <div>
+      <h1>Customers</h1>
+      <p class="intro">Account customers on the left. Walk customers on the right.</p>
+    </div>
+    <a class="button" href="{% url 'kayd_store:customer_create' %}">Add account customer</a>
+  </div>
+
+  <form class="search people-search" method="get">
+    <input type="search" name="q" value="{{ q }}" placeholder="Type first letters of name or phone…">
+    <button type="submit" class="button secondary">Search</button>
+    {% if q %}<a class="button tiny" href="{% url 'kayd_store:customer_list' %}">Clear</a>{% endif %}
+  </form>
+
+  {% if has_customers %}
+    <div class="customer-split">
+      <section class="people-panel">
+        <header class="people-panel-head">
+          <span class="people-mark" aria-hidden="true">
+            <svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="2.6"/><path d="M3.8 19a5.2 5.2 0 0 1 10.4 0"/><circle cx="17" cy="9" r="2"/><path d="M16 19a4 4 0 0 1 4.2-3"/></svg>
+          </span>
+          <div>
+            <h2>Account customers</h2>
+            <p>Credit / balance accounts — can owe and pay later.</p>
+          </div>
+          <span class="people-count">{{ account_customers|length }}</span>
+        </header>
+        {% if account_customers %}
+          <div class="people-list">
+            {% for customer in account_customers %}
+              <article class="person-row">
+                <span class="person-avatar" aria-hidden="true">{{ customer.name|slice:":1"|upper }}</span>
+                <div class="person-id">
+                  <a href="{% url 'kayd_store:customer_detail' customer.pk %}">{{ customer.name }}</a>
+                  <p>{{ customer.phone|default:"No phone" }}</p>
+                </div>
+                <strong class="person-balance {% if customer.current_balance > 0 %}is-due{% elif customer.current_balance < 0 %}is-credit{% endif %}">${{ customer.current_balance|floatformat:2 }}</strong>
+                <div class="person-actions">
+                  <a href="{% url 'kayd_store:customer_detail' customer.pk %}">History</a>
+                  <a href="{% url 'kayd_store:customer_pay' customer.pk %}">Pay</a>
+                  <a href="{% url 'kayd_store:customer_edit' customer.pk %}">Edit</a>
+                  <form method="post" action="{% url 'kayd_store:customer_delete' customer.pk %}" onsubmit="return confirm('Delete this customer?');">
+                    {% csrf_token %}
+                    <button type="submit" class="link">Delete</button>
+                  </form>
+                </div>
+              </article>
+            {% endfor %}
+          </div>
+        {% else %}
+          <p class="people-empty">{% if q %}No account customer matches “{{ q }}”.{% else %}No account customers yet.{% endif %}</p>
+        {% endif %}
+      </section>
+
+      <section class="people-panel people-panel-walk">
+        <header class="people-panel-head">
+          <span class="people-mark" aria-hidden="true">
+            <svg viewBox="0 0 24 24"><circle cx="12" cy="7" r="3"/><path d="M6.5 19a5.5 5.5 0 0 1 11 0"/></svg>
+          </span>
+          <div>
+            <h2>Walk customers</h2>
+            <p>Name + phone saved from POS for quick find later.</p>
+          </div>
+          <span class="people-count">{{ walk_customers|length }}</span>
+        </header>
+        {% if walk_customers %}
+          <div class="people-list">
+            {% for customer in walk_customers %}
+              <article class="person-row">
+                <span class="person-avatar" aria-hidden="true">{{ customer.name|slice:":1"|upper }}</span>
+                <div class="person-id">
+                  <a href="{% url 'kayd_store:customer_detail' customer.pk %}">{{ customer.name }}</a>
+                  <p>{{ customer.phone|default:"No phone" }}</p>
+                </div>
+                <strong class="person-balance {% if customer.current_balance > 0 %}is-due{% elif customer.current_balance < 0 %}is-credit{% endif %}">${{ customer.current_balance|floatformat:2 }}</strong>
+                <div class="person-actions">
+                  <a href="{% url 'kayd_store:customer_detail' customer.pk %}">History</a>
+                  <a href="{% url 'kayd_store:customer_edit' customer.pk %}">Edit</a>
+                  <form method="post" action="{% url 'kayd_store:customer_delete' customer.pk %}" onsubmit="return confirm('Delete this customer?');">
+                    {% csrf_token %}
+                    <button type="submit" class="link">Delete</button>
+                  </form>
+                </div>
+              </article>
+            {% endfor %}
+          </div>
+        {% else %}
+          <p class="people-empty">{% if q %}No walk customer matches “{{ q }}”.{% else %}No walk customers yet. Save one from POS with + New.{% endif %}</p>
+        {% endif %}
+      </section>
+    </div>
+  {% else %}
+    <section class="card empty">
+      <p>{% if q %}No customer matches “{{ q }}”.{% else %}No customers yet.{% endif %}</p>
+    </section>
+  {% endif %}
+{% endblock %}

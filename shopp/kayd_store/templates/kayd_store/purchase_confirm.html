@@ -1,0 +1,72 @@
+{% extends "kayd_store/base.html" %}
+{% load shop_money %}
+
+{% block title %}Confirm buy · {{ purchase.supplier.name }}{% endblock %}
+
+{% block content %}
+  <div class="page-head">
+    <div>
+      <h1>Confirm buy</h1>
+      <p class="intro">
+        Check the lines below. <strong>Confirm</strong> adds stock and updates POS prices.
+        Nothing hits inventory until you confirm.
+      </p>
+    </div>
+  </div>
+
+  <section class="card confirm-buy">
+    <div class="confirm-meta">
+      <p><strong>Supplier:</strong> {{ purchase.supplier.name }}</p>
+      <p><strong>Date:</strong> {{ purchase.purchase_date }}</p>
+      <p><strong>Total:</strong> ${{ purchase.total|floatformat:2 }}</p>
+      {% if purchase.notes %}<p><strong>Notes:</strong> {{ purchase.notes }}</p>{% endif %}
+    </div>
+
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Product</th>
+            <th>Qty</th>
+            <th>Cost</th>
+            <th>Sell / stock unit</th>
+            <th>Line</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for item in purchase.items.all %}
+            <tr>
+              <td>{{ item.product.name }}</td>
+              <td>{{ item.quantity|trim }} {{ item.unit }}</td>
+              <td>${{ item.unit_cost|floatformat:2 }}</td>
+              <td>${{ item.sell_price|floatformat:2 }} / {{ item.stock_unit }}</td>
+              <td>${{ item.line_total|floatformat:2 }}</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+
+    <form method="post" class="form confirm-pay">
+      {% csrf_token %}
+      <h2>Pay on confirm (optional)</h2>
+      <div class="field">
+        <label for="id_amount_paid_now">Amount ($)</label>
+        <input id="id_amount_paid_now" type="number" name="amount_paid_now" step="0.01" min="0" inputmode="decimal" placeholder="0.00" value="{{ amount_paid_now }}">
+      </div>
+      <div class="field">
+        <label for="id_pay_account">From account</label>
+        <select id="id_pay_account" name="pay_account">
+          <option value="">—</option>
+          {% for account in accounts %}
+            <option value="{{ account.pk }}" {% if pay_account == account.pk|stringformat:"s" %}selected{% endif %}>{{ account.name }}{% if account.phone %} · {{ account.phone }}{% endif %}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="actions">
+        <button type="submit" name="action" value="confirm" class="button">Confirm — add to stock</button>
+        <button type="submit" name="action" value="cancel" class="button secondary">Cancel</button>
+      </div>
+    </form>
+  </section>
+{% endblock %}

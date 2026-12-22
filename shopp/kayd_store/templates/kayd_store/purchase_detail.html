@@ -1,0 +1,115 @@
+{% extends "kayd_store/base.html" %}
+{% load shop_money %}
+
+{% block title %}Purchase{% endblock %}
+
+{% block content %}
+  <div class="page-head">
+    <div>
+      <h1>{{ purchase.supplier.name|default:"No supplier" }}</h1>
+      <p class="intro">{{ purchase.purchase_date }} · {{ purchase.get_status_display }}</p>
+    </div>
+    <div class="page-tools">
+      <a class="button tiny" href="{% url 'kayd_store:purchase_invoice' purchase.pk %}">Print bill</a>
+      {% if purchase.supplier_id %}
+        <a class="button tiny" href="{% url 'kayd_store:supplier_statement' purchase.supplier_id %}">Supplier statement</a>
+      {% endif %}
+      {% if purchase.status != "received" %}
+        <a class="button" href="{% url 'kayd_store:inventory_accept' purchase.pk %}">Accept in Inventory</a>
+      {% endif %}
+      {% if purchase.status == "ordered" %}
+        <a class="button tiny" href="{% url 'kayd_store:purchase_edit' purchase.pk %}">Edit</a>
+        <form method="post" action="{% url 'kayd_store:purchase_delete' purchase.pk %}" onsubmit="return confirm('Delete this purchase?');">
+          {% csrf_token %}
+          <button type="submit" class="button secondary">Delete</button>
+        </form>
+      {% endif %}
+    </div>
+  </div>
+
+  <section class="summary summary-4">
+    <article>
+      <span>Total</span>
+      <strong>${{ purchase.total|floatformat:2 }}</strong>
+    </article>
+    <article>
+      <span>Paid</span>
+      <strong>${{ purchase.amount_paid|floatformat:2 }}</strong>
+    </article>
+    <article>
+      <span>Balance owed</span>
+      <strong>${{ purchase.balance|floatformat:2 }}</strong>
+    </article>
+    <article>
+      <span>Status</span>
+      <strong>{{ purchase.get_status_display }}</strong>
+    </article>
+  </section>
+
+  {% if purchase.notes %}
+    <p class="intro">{{ purchase.notes }}</p>
+  {% endif %}
+
+  <div class="table-wrap card">
+    <table>
+      <thead>
+        <tr>
+          <th>Product</th>
+          <th>Ordered</th>
+          <th>Received</th>
+          <th>Unit</th>
+          <th>Cost</th>
+          <th>Sell</th>
+          <th>Total</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for item in purchase.items.all %}
+          <tr>
+            <td>{{ item.product.name }}{% if item.stock_size %} · {{ item.stock_size.label }}{% endif %}</td>
+            <td>{{ item.quantity|trim }}</td>
+            <td>{{ item.received_quantity|trim }}</td>
+            <td>{{ item.unit }}</td>
+            <td>${{ item.unit_cost|floatformat:2 }}</td>
+            <td>${{ item.sell_price|floatformat:2 }} / {{ item.stock_unit }}</td>
+            <td>${{ item.line_total|floatformat:2 }}</td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+
+  {% if purchase.status != "received" %}
+    <section class="card">
+      <h2>Stock is accepted in Inventory</h2>
+      <p class="help">
+        This order stays here as the bill. Accept the goods in Inventory to increase stock,
+        update sale sizes, cost, and selling price.
+        / Dalabkan waa biilka. Aqbalaada, kordhinta stock, cabbirada iibka, cost, iyo qiimaha iibka waxay ka dhacaan Inventory.
+      </p>
+      <a class="button" href="{% url 'kayd_store:inventory_accept' purchase.pk %}">Accept in Inventory</a>
+    </section>
+  {% endif %}
+
+  {% if purchase.balance > 0 and purchase.supplier %}
+    <form method="post" action="{% url 'kayd_store:purchase_pay' purchase.pk %}" class="card form">
+      {% csrf_token %}
+      <h2>Pay later (balance)</h2>
+      <p class="help">Pay the supplier here. Stock and prices are accepted in Inventory. / Lacagta halkan ka bixi. Weli lagu leeyahay ${{ purchase.balance|floatformat:2 }}.</p>
+      <div class="field">
+        <label for="id_pay_more_account">Account</label>
+        <select id="id_pay_more_account" name="account" required>
+          <option value="">Choose an account</option>
+          {% for account in accounts %}
+            <option value="{{ account.pk }}">{{ account.name }}{% if account.phone %} · {{ account.phone }}{% endif %}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="field">
+        <label for="id_pay_more_amount">Amount ($)</label>
+        <input id="id_pay_more_amount" type="number" name="pay_amount" step="0.01" min="0.01" max="{{ purchase.balance }}" value="{{ purchase.balance }}" inputmode="decimal" required>
+      </div>
+      <button type="submit">Record payment</button>
+    </form>
+  {% endif %}
+{% endblock %}

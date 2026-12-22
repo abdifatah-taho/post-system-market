@@ -1,0 +1,379 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>POS plan preview</title>
+  <style>
+    :root {
+      --ink: #1a2e24;
+      --muted: #5c6f66;
+      --line: #d7e3dc;
+      --paper: #eef5f0;
+      --card: #fff;
+      --brand: #1f6b4a;
+      --brand-dark: #164e36;
+      --soft: #d8efe4;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      color: var(--ink);
+      background: var(--paper);
+      font: 16px/1.45 "Segoe UI", sans-serif;
+    }
+    main { max-width: 980px; margin: 0 auto; padding: 1.4rem 1rem 3rem; }
+    h1 { font-size: 1.7rem; margin: 0 0 0.25rem; }
+    h2 { font-size: 1.2rem; margin: 0 0 0.35rem; }
+    h3 { font-size: 1rem; margin: 0.9rem 0 0.35rem; }
+    p { margin: 0.25rem 0; }
+    .muted { color: var(--muted); }
+    .banner {
+      background: #fff8e8;
+      border: 1px solid #ead7a2;
+      border-radius: 12px;
+      padding: 0.75rem 0.9rem;
+      margin: 0.9rem 0 1.1rem;
+    }
+    section {
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-radius: 16px;
+      padding: 1rem;
+      margin: 0 0 1rem;
+    }
+    table { width: 100%; border-collapse: collapse; margin: 0.4rem 0 0.2rem; }
+    th, td { text-align: left; padding: 0.4rem 0.45rem; border-bottom: 1px solid var(--line); vertical-align: top; }
+    th { font-size: 0.82rem; color: var(--muted); font-weight: 650; }
+    td.num, th.num { text-align: right; }
+    .chips { display: flex; flex-wrap: wrap; gap: 0.4rem; margin: 0.45rem 0; }
+    button {
+      border: 0;
+      border-radius: 8px;
+      background: var(--brand);
+      color: white;
+      font: inherit;
+      padding: 0.42rem 0.7rem;
+      cursor: pointer;
+    }
+    button.ghost { background: var(--soft); color: var(--brand-dark); }
+    button.on { outline: 2px solid var(--brand-dark); }
+    button:disabled { opacity: 0.45; cursor: default; }
+    .split { display: grid; grid-template-columns: 1.2fr 0.8fr; gap: 0.8rem; }
+    .cart {
+      background: var(--paper);
+      border-radius: 12px;
+      padding: 0.7rem;
+    }
+    .total { font-size: 1.25rem; font-weight: 700; margin: 0.4rem 0; }
+    label { display: block; font-size: 0.84rem; margin-bottom: 0.2rem; }
+    input, select {
+      width: 100%;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      padding: 0.45rem 0.55rem;
+      font: inherit;
+    }
+    .form-row { display: grid; grid-template-columns: 1.4fr 0.7fr 0.8fr 0.9fr auto; gap: 0.45rem; align-items: end; }
+    .ok { color: #166534; font-weight: 650; }
+    @media (max-width: 800px) {
+      .split, .form-row { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>POS plan preview</h1>
+    <p class="muted">Product, purchase, inventory, and sale. Numbers are the sample from the plan. The shop itself is not changed.</p>
+    <div class="banner">
+      <p>Open this file, then press <strong>Sell the sample</strong> in section 4. Sundrop 1 L goes from 50 bottles to 47, shown as 4 cartons and 7 loose bottles.</p>
+    </div>
+
+    <section>
+      <h2>1. Product creation</h2>
+      <p class="muted">One product is one name plus one brand. Each size is a variant: bottles in one carton, bottle price, and carton price.</p>
+      <h3>Categories</h3>
+      <table>
+        <thead><tr><th>Category</th></tr></thead>
+        <tbody>
+          <tr><td>Cooking Oil</td></tr>
+          <tr><td>Rice</td></tr>
+          <tr><td>Sugar</td></tr>
+          <tr><td>Tea</td></tr>
+          <tr><td>Drinks</td></tr>
+          <tr><td>Household</td></tr>
+        </tbody>
+      </table>
+      <h3>Brands in Cooking Oil</h3>
+      <table>
+        <thead><tr><th>Brand</th><th>Category</th></tr></thead>
+        <tbody>
+          <tr><td>Sundrop</td><td>Cooking Oil</td></tr>
+          <tr><td>SunGold</td><td>Cooking Oil</td></tr>
+          <tr><td>Liza</td><td>Cooking Oil</td></tr>
+          <tr><td>Afia</td><td>Cooking Oil</td></tr>
+          <tr><td>Rina</td><td>Cooking Oil</td></tr>
+        </tbody>
+      </table>
+      <h3>Products</h3>
+      <table>
+        <thead><tr><th>Product</th><th>Category</th><th>Brand</th></tr></thead>
+        <tbody>
+          <tr><td>Cooking Oil</td><td>Cooking Oil</td><td>Sundrop</td></tr>
+          <tr><td>Cooking Oil</td><td>Cooking Oil</td><td>SunGold</td></tr>
+          <tr><td>Cooking Oil</td><td>Cooking Oil</td><td>Liza</td></tr>
+          <tr><td>Rice</td><td>Rice</td><td>Local Brand</td></tr>
+          <tr><td>Sugar</td><td>Sugar</td><td>Local Brand</td></tr>
+        </tbody>
+      </table>
+      <h3>Sizes and prices</h3>
+      <table id="variant-table">
+        <thead>
+          <tr>
+            <th>Product</th><th>Size</th><th class="num">Bottles per carton</th>
+            <th class="num">Bottle price</th><th class="num">Carton price</th>
+          </tr>
+        </thead>
+        <tbody></tbody>
+      </table>
+    </section>
+
+    <section>
+      <h2>2. Purchases</h2>
+      <p class="muted">You buy cartons. The system turns cartons into bottles and adds them to that size only.</p>
+      <table>
+        <thead>
+          <tr><th>Purchase</th><th>Supplier</th><th>Date</th><th class="num">Total cost</th></tr>
+        </thead>
+        <tbody>
+          <tr><td>1001</td><td>ABC Supplier</td><td>2026-10-22</td><td class="num">$425</td></tr>
+        </tbody>
+      </table>
+      <table>
+        <thead>
+          <tr>
+            <th>Variant</th><th class="num">Cartons</th><th class="num">Cost per carton</th>
+            <th>Expiry</th><th class="num">Bottles added</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr><td>Sundrop 1 L</td><td class="num">5</td><td class="num">$15</td><td>2027-12-31</td><td class="num">50</td></tr>
+          <tr><td>Sundrop 3 L</td><td class="num">2</td><td class="num">$60</td><td>2027-11-30</td><td class="num">30</td></tr>
+          <tr><td>Sundrop 5 L</td><td class="num">3</td><td class="num">$70</td><td>2028-01-31</td><td class="num">30</td></tr>
+        </tbody>
+      </table>
+      <p class="muted">5 × 10 = 50 bottles of Sundrop 1 L. 2 × 15 = 30 bottles of Sundrop 3 L. 3 × 10 = 30 bottles of Sundrop 5 L. SunGold 1 L is already on the shelf: 2 cartons and 4 loose bottles, 28 bottles.</p>
+    </section>
+
+    <section>
+      <h2>3. Inventory</h2>
+      <p class="muted">Bottles are the stock. Cartons are only a way to read that same number. A carton is not a second pile.</p>
+      <table id="stock-table">
+        <thead>
+          <tr>
+            <th>Product</th><th>Size</th><th class="num">Per carton</th>
+            <th class="num">Full cartons</th><th class="num">Loose bottles</th><th class="num">Total bottles</th>
+          </tr>
+        </thead>
+        <tbody></tbody>
+      </table>
+      <p id="stock-note" class="ok"></p>
+    </section>
+
+    <section>
+      <h2>4. Sales / POS</h2>
+      <p class="muted">Category, then brand, then a bottle or a carton of one size.</p>
+      <div class="split">
+        <div>
+          <h3>Categories</h3>
+          <div class="chips" id="cat-chips"></div>
+          <h3>Brands</h3>
+          <div class="chips" id="brand-chips"></div>
+          <h3>Sizes</h3>
+          <div class="chips" id="size-chips"></div>
+        </div>
+        <div class="cart">
+          <h3 style="margin-top:0">Current sale</h3>
+          <div id="cart-lines"><p class="muted">Cart is empty.</p></div>
+          <p class="total" id="cart-total">$0.00</p>
+          <div class="chips">
+            <button type="button" id="charge" disabled>Charge</button>
+            <button type="button" class="ghost" id="sample">Sell the sample</button>
+            <button type="button" class="ghost" id="reset">Reset stock</button>
+          </div>
+          <p id="sale-note" class="muted"></p>
+        </div>
+      </div>
+    </section>
+  </main>
+  <script>
+    const variants = [
+      { id: 1, product: "Sundrop", category: "Cooking Oil", brand: "Sundrop", size: "1 L", per: 10, bottle: 2, carton: 19, bottles: 50 },
+      { id: 2, product: "Sundrop", category: "Cooking Oil", brand: "Sundrop", size: "3 L", per: 15, bottle: 5, carton: 73, bottles: 30 },
+      { id: 3, product: "Sundrop", category: "Cooking Oil", brand: "Sundrop", size: "5 L", per: 10, bottle: 8, carton: 75, bottles: 30 },
+      { id: 4, product: "SunGold", category: "Cooking Oil", brand: "SunGold", size: "1 L", per: 12, bottle: 2.2, carton: 25, bottles: 28 }
+    ];
+    const start = variants.map((row) => row.bottles);
+    const categories = ["Cooking Oil", "Rice", "Sugar", "Tea", "Drinks"];
+    const brandsByCategory = {
+      "Cooking Oil": ["Sundrop", "SunGold", "Liza", "Afia", "Rina"],
+      Rice: ["Local Brand"],
+      Sugar: ["Local Brand"],
+      Tea: [],
+      Drinks: []
+    };
+    let category = "Cooking Oil";
+    let brand = "Sundrop";
+    const cart = [];
+
+    const money = (value) => "$" + Number(value).toFixed(2);
+
+    function splitStock(row) {
+      return {
+        full: Math.floor(row.bottles / row.per),
+        loose: row.bottles % row.per
+      };
+    }
+
+    function renderVariants() {
+      const body = document.querySelector("#variant-table tbody");
+      body.replaceChildren();
+      variants.forEach((row) => {
+        const tr = document.createElement("tr");
+        tr.innerHTML =
+          "<td>" + row.product + " Cooking Oil</td><td>" + row.size + "</td>" +
+          '<td class="num">' + row.per + "</td>" +
+          '<td class="num">' + money(row.bottle) + "</td>" +
+          '<td class="num">' + money(row.carton) + "</td>";
+        body.appendChild(tr);
+      });
+    }
+
+    function renderStock() {
+      const body = document.querySelector("#stock-table tbody");
+      body.replaceChildren();
+      variants.forEach((row) => {
+        const parts = splitStock(row);
+        const tr = document.createElement("tr");
+        tr.innerHTML =
+          "<td>" + row.product + "</td><td>" + row.size + "</td>" +
+          '<td class="num">' + row.per + "</td>" +
+          '<td class="num">' + parts.full + "</td>" +
+          '<td class="num">' + parts.loose + "</td>" +
+          '<td class="num">' + row.bottles + "</td>";
+        body.appendChild(tr);
+      });
+      const one = variants[0];
+      const parts = splitStock(one);
+      document.getElementById("stock-note").textContent =
+        "Sundrop 1 L is " + one.bottles + " bottles: " + parts.full + " full cartons and " + parts.loose + " loose bottles.";
+    }
+
+    function chip(label, active, onClick) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = active ? "on" : "ghost";
+      button.textContent = label;
+      button.addEventListener("click", onClick);
+      return button;
+    }
+
+    function renderPos() {
+      const cats = document.getElementById("cat-chips");
+      const brandBox = document.getElementById("brand-chips");
+      const sizes = document.getElementById("size-chips");
+      cats.replaceChildren();
+      categories.forEach((name) => {
+        cats.appendChild(chip(name, name === category, () => {
+          category = name;
+          brand = (brandsByCategory[name] || [])[0] || "";
+          renderPos();
+        }));
+      });
+      brandBox.replaceChildren();
+      (brandsByCategory[category] || []).forEach((name) => {
+        brandBox.appendChild(chip(name, name === brand, () => {
+          brand = name;
+          renderPos();
+        }));
+      });
+      if (!brandBox.children.length) {
+        brandBox.appendChild(Object.assign(document.createElement("p"), { className: "muted", textContent: "No brand in this category yet." }));
+      }
+      sizes.replaceChildren();
+      const rows = variants.filter((row) => row.category === category && row.brand === brand);
+      rows.forEach((row) => {
+        sizes.appendChild(chip(row.size + " bottle · " + money(row.bottle), false, () => addLine(row, "Bottle", 1, row.bottle)));
+        sizes.appendChild(chip(row.size + " carton · " + money(row.carton), false, () => addLine(row, "Carton", 1, row.carton)));
+      });
+      if (!rows.length) {
+        sizes.appendChild(Object.assign(document.createElement("p"), { className: "muted", textContent: "No sizes for this brand yet." }));
+      }
+      renderCart();
+    }
+
+    function addLine(row, kind, qty, price) {
+      const need = kind === "Carton" ? qty * row.per : qty;
+      const already = cart.filter((line) => line.id === row.id).reduce((sum, line) => sum + line.need, 0);
+      if (row.bottles < already + need) {
+        document.getElementById("sale-note").textContent = "Not enough " + row.product + " " + row.size + " bottles.";
+        return;
+      }
+      cart.push({ id: row.id, label: row.product + " " + row.size, kind, qty, price, need, line: money(price * qty) });
+      document.getElementById("sale-note").textContent = "";
+      renderCart();
+    }
+
+    function renderCart() {
+      const box = document.getElementById("cart-lines");
+      box.replaceChildren();
+      if (!cart.length) {
+        box.innerHTML = '<p class="muted">Cart is empty.</p>';
+      } else {
+        cart.forEach((line) => {
+          const p = document.createElement("p");
+          p.textContent = line.qty + " " + line.kind.toLowerCase() + " · " + line.label + " · " + line.line;
+          box.appendChild(p);
+        });
+      }
+      const total = cart.reduce((sum, line) => sum + line.price * line.qty, 0);
+      document.getElementById("cart-total").textContent = money(total);
+      document.getElementById("charge").disabled = cart.length === 0;
+    }
+
+    function charge(note) {
+      cart.forEach((line) => {
+        const row = variants.find((item) => item.id === line.id);
+        row.bottles -= line.need;
+      });
+      cart.length = 0;
+      document.getElementById("sale-note").textContent = note;
+      renderStock();
+      renderCart();
+    }
+
+    document.getElementById("charge").addEventListener("click", () => {
+      const total = cart.reduce((sum, line) => sum + line.price * line.qty, 0);
+      charge("Sale saved. Stock updated. Total " + money(total) + ".");
+    });
+    document.getElementById("sample").addEventListener("click", () => {
+      variants.forEach((row, index) => { row.bottles = start[index]; });
+      cart.length = 0;
+      addLine(variants[0], "Bottle", 3, 2);
+      addLine(variants[1], "Carton", 1, 73);
+      charge("Sample sale $79. Sundrop 1 L is 3 bottles down. Sundrop 3 L is one carton, 15 bottles, down.");
+    });
+    document.getElementById("reset").addEventListener("click", () => {
+      variants.forEach((row, index) => { row.bottles = start[index]; });
+      cart.length = 0;
+      document.getElementById("sale-note").textContent = "Stock is back to the purchase.";
+      renderStock();
+      renderCart();
+    });
+
+    renderVariants();
+    renderStock();
+    renderPos();
+  </script>
+</body>
+</html>

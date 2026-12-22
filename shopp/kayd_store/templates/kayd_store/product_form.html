@@ -1,0 +1,401 @@
+{% extends "kayd_store/base.html" %}
+{% load shop_money %}
+
+{% block title %}{{ title }}{% endblock %}
+
+{% block content %}
+  <div class="page-head">
+    <div>
+      <h1>{{ title }}</h1>
+      <p class="intro">Name, category, brand, package, prices, and sell sizes. / Magac, qayb, sumad, xirmo, qiime, iyo cabbirada iibka.</p>
+    </div>
+  </div>
+
+  <form method="post" class="card form product-form" id="product-form">
+    {% csrf_token %}
+    <button type="submit" hidden></button>
+
+    <section class="product-step">
+      <h2><span>1</span> Product / Alaabta</h2>
+      <div class="pf-grid">
+        <div class="field span-2">
+          <label for="{{ form.name.id_for_label }}">{{ form.name.label }}</label>
+          {{ form.name }}
+          {% if show_errors %}{% for error in form.name.errors %}<p class="error">{{ error }}</p>{% endfor %}{% endif %}
+        </div>
+        <div class="field">
+          <label for="{{ form.category.id_for_label }}">{{ form.category.label }}</label>
+          <div class="control-row">
+            {{ form.category }}
+            <button type="button" class="button tiny" data-open="new-category">New / Cusub</button>
+          </div>
+          <div class="mini-create" id="new-category" {% if open_create != "category" %}hidden{% endif %}>
+            <input type="text" name="new_category" placeholder="Food" {% if open_create == "category" %}value="{{ request.POST.new_category }}"{% endif %}>
+            <button type="submit" class="button tiny" name="create" value="category" formnovalidate>Save / Kaydi</button>
+          </div>
+          {% if show_errors %}{% for error in form.category.errors %}<p class="error">{{ error }}</p>{% endfor %}{% endif %}
+        </div>
+        <div class="field">
+          <label for="{{ form.brand.id_for_label }}">{{ form.brand.label }}</label>
+          {{ form.brand }}
+          <p class="help">{{ form.brand.help_text }}</p>
+          {% if show_errors %}{% for error in form.brand.errors %}<p class="error">{{ error }}</p>{% endfor %}{% endif %}
+        </div>
+      </div>
+    </section>
+
+    <section class="product-step">
+      <h2><span>2</span> Package / Xirmada</h2>
+      <p class="help">One package shows how many units are inside. / Hal xirmo waxay muujinaysaa imisa unug ku jiraan.</p>
+      <div class="chip-row" id="package-chips">
+        <button type="button" class="button tiny secondary" data-pack="Bag" data-stock="kg" data-content="50">Bag</button>
+        <button type="button" class="button tiny secondary" data-pack="Carton" data-stock="pcs" data-content="12">Carton</button>
+        <button type="button" class="button tiny secondary" data-pack="Bottle" data-stock="pcs" data-content="1">Bottle</button>
+        <button type="button" class="button tiny secondary" data-pack="Box" data-stock="pcs" data-content="24">Box</button>
+      </div>
+      <div class="chip-row" id="stock-chips">
+        <button type="button" class="button tiny secondary" data-stock-pick="kg">kg</button>
+        <button type="button" class="button tiny secondary" data-stock-pick="pcs">pcs</button>
+        <button type="button" class="button tiny secondary" data-stock-pick="L">L</button>
+      </div>
+      <div class="pf-grid pf-grid-3">
+        <div class="field">
+          <label for="{{ form.stock_unit.id_for_label }}">{{ form.stock_unit.label }}</label>
+          {{ form.stock_unit }}
+          <p class="help">{{ form.stock_unit.help_text }}</p>
+        </div>
+        <div class="field">
+          <label for="{{ form.package_unit.id_for_label }}">{{ form.package_unit.label }}</label>
+          {{ form.package_unit }}
+          <p class="help">{{ form.package_unit.help_text }}</p>
+        </div>
+        <div class="field">
+          <label for="{{ form.package_content.id_for_label }}">{{ form.package_content.label }}</label>
+          {{ form.package_content }}
+          <p class="help">{{ form.package_content.help_text }}</p>
+        </div>
+      </div>
+      <p id="package-preview" class="preview">1 package = … unit</p>
+      <div class="field">
+        <label for="{{ form.low_stock_min.id_for_label }}">{{ form.low_stock_min.label }}</label>
+        {{ form.low_stock_min }}
+        <p class="help">{{ form.low_stock_min.help_text }}</p>
+      </div>
+    </section>
+
+    <section class="product-step">
+      <h2><span>3</span> Price / Qiimaha</h2>
+      <div class="price-pair">
+        <div class="field">
+          <label for="{{ form.buy_cost.id_for_label }}">{{ form.buy_cost.label }}</label>
+          {{ form.buy_cost }}
+          <p class="help">{{ form.buy_cost.help_text }}</p>
+        </div>
+        <div class="field">
+          <label for="{{ form.selling_price.id_for_label }}">{{ form.selling_price.label }}</label>
+          {{ form.selling_price }}
+          <p class="help">{{ form.selling_price.help_text }}</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="product-step">
+      <h2><span>4</span> Sell sizes / Cabbirada iibka</h2>
+      <p class="help" id="sell-help">
+        Rice and sugar use these, such as 10 kg, 25 kg, and 50 kg, each with its price.
+        / Bariis iyo sonkor waxay isticmaalaan kuwan, mid walba qiimihiisa.
+      </p>
+      {{ formset.management_form }}
+      {% if show_errors %}
+        {% for error in formset.non_form_errors %}<p class="error">{{ error }}</p>{% endfor %}
+      {% endif %}
+      <div id="sale-unit-rows" class="sale-unit-rows">
+        {% for unit_form in formset %}
+          <div class="sale-unit sell-line">
+            {{ unit_form.id }}
+            <div class="pf-field">
+              <label class="sale-unit-label">Sell / Iib</label>
+              {{ unit_form.quantity }}
+            </div>
+            <span class="unit-name" data-stock-label></span>
+            <div class="pf-field">
+              <label class="sale-unit-label">Price $ / Qiime $</label>
+              {{ unit_form.selling_price }}
+            </div>
+            {% if unit_form.instance.pk %}
+              <label class="remove">{{ unit_form.DELETE }} Remove / Ka saar</label>
+            {% endif %}
+            {% if show_errors %}
+              {% for error in unit_form.quantity.errors %}<p class="error">{{ error }}</p>{% endfor %}
+            {% endif %}
+          </div>
+        {% endfor %}
+      </div>
+      <button type="button" class="button tiny secondary" id="add-sale-unit">+ Add size / Ku dar cabbir</button>
+    </section>
+
+    <section class="product-step">
+      <h2><span>5</span> Sizes / Cabbirada</h2>
+      <p class="help">
+        One size, one bottle price. Add a carton of 5 and a carton of 10 under that same size.
+        Leave this empty for rice. / Hal cabbir, hal qiime xabo. Kartoonka 5 iyo kartoonka 10 isla cabbirkaas.
+      </p>
+      {{ size_formset.management_form }}
+      {% if show_errors %}
+        {% for error in size_formset.non_form_errors %}<p class="error">{{ error }}</p>{% endfor %}
+      {% endif %}
+      <div id="stock-size-rows">
+        {% for size_form in size_formset %}
+          <div class="size-block" data-size-index="{{ forloop.counter0 }}">
+            {{ size_form.id }}
+            <div class="sale-unit stock-size size-top">
+              <div class="pf-field">
+                <label class="sale-unit-label">Geli cabbirka, tusaale: 1L, 1kg, 500ml, 250g</label>
+                {{ size_form.label }}
+              </div>
+              <div class="pf-field">
+                <label class="sale-unit-label">Geli qiimaha hal xabo lagu iibinayo</label>
+                {% if size_form.instance.pk %}
+                  {{ size_form.selling_price }}
+                {% else %}
+                  <input type="number" name="{{ size_form.selling_price.html_name }}" id="{{ size_form.selling_price.id_for_label }}" step="0.01" min="0" placeholder="2.00" inputmode="decimal">
+                {% endif %}
+              </div>
+              {% if size_form.instance.pk %}
+                <div class="size-side">
+                  <span class="muted">{{ size_form.instance.stock_on_hand|trim }} on hand</span>
+                  <label class="remove">{{ size_form.DELETE }} Remove</label>
+                </div>
+              {% endif %}
+            </div>
+            {% if show_errors %}
+              {% for error in size_form.label.errors %}<p class="error">{{ error }}</p>{% endfor %}
+            {% endif %}
+            <p class="carton-caption">Kartoon</p>
+            <div class="carton-rows">
+              {% if size_form.instance.pk %}
+                {% for carton in size_form.instance.cartons.all %}
+                  <div class="sale-unit carton-row">
+                    <div class="pf-field">
+                      <label class="sale-unit-label">Geli tirada ku jira hal kartoon</label>
+                      <input type="number" name="stock_sizes-{{ forloop.parentloop.counter0 }}-carton-{{ forloop.counter0 }}-pieces" min="2" step="1" value="{{ carton.pieces }}" inputmode="numeric">
+                    </div>
+                    <div class="pf-field">
+                      <label class="sale-unit-label">Geli qiimaha hal kartoon ku soo iibsaday</label>
+                      <input type="number" name="stock_sizes-{{ forloop.parentloop.counter0 }}-carton-{{ forloop.counter0 }}-buy" min="0" step="0.01" value="{{ carton.buy_cost|trim }}" inputmode="decimal">
+                    </div>
+                    <div class="pf-field">
+                      <label class="sale-unit-label">Geli qiimaha aad hal kartoon ku iibinayso</label>
+                      <input type="number" name="stock_sizes-{{ forloop.parentloop.counter0 }}-carton-{{ forloop.counter0 }}-price" min="0" step="0.01" value="{{ carton.price|trim }}" inputmode="decimal">
+                    </div>
+                    <button type="button" class="button tiny secondary remove-carton">Remove</button>
+                  </div>
+                {% endfor %}
+              {% endif %}
+              <div class="sale-unit carton-row">
+                <div class="pf-field">
+                  <label class="sale-unit-label">Geli tirada ku jira hal kartoon</label>
+                  <input type="number" name="stock_sizes-{{ forloop.counter0 }}-carton-{% if size_form.instance.pk %}{{ size_form.instance.cartons.count }}{% else %}0{% endif %}-pieces" min="2" step="1" placeholder="5" inputmode="numeric">
+                </div>
+                <div class="pf-field">
+                  <label class="sale-unit-label">Geli qiimaha hal kartoon ku soo iibsaday</label>
+                  <input type="number" name="stock_sizes-{{ forloop.counter0 }}-carton-{% if size_form.instance.pk %}{{ size_form.instance.cartons.count }}{% else %}0{% endif %}-buy" min="0" step="0.01" placeholder="0.00" inputmode="decimal">
+                </div>
+                <div class="pf-field">
+                  <label class="sale-unit-label">Geli qiimaha aad hal kartoon ku iibinayso</label>
+                  <input type="number" name="stock_sizes-{{ forloop.counter0 }}-carton-{% if size_form.instance.pk %}{{ size_form.instance.cartons.count }}{% else %}0{% endif %}-price" min="0" step="0.01" placeholder="9.00" inputmode="decimal">
+                </div>
+              </div>
+            </div>
+            <button type="button" class="button tiny secondary add-carton">+ Add carton</button>
+          </div>
+        {% endfor %}
+      </div>
+      <button type="button" class="button tiny secondary" id="add-stock-size">+ Add size</button>
+    </section>
+
+    {% if show_errors %}
+      {% for error in form.non_field_errors %}<p class="error">{{ error }}</p>{% endfor %}
+    {% endif %}
+
+    <datalist id="stock-units">
+      <option value="kg"></option>
+      <option value="pcs"></option>
+      <option value="L"></option>
+    </datalist>
+    <datalist id="package-units">
+      <option value="Bag"></option>
+      <option value="Carton"></option>
+      <option value="Bottle"></option>
+      <option value="Box"></option>
+    </datalist>
+
+    <div class="actions">
+      <button type="submit">Save product / Kaydi alaabta</button>
+      <a class="button secondary" href="{% url 'kayd_store:product_list' %}">Back / Ka noqo</a>
+    </div>
+  </form>
+
+  <script>
+    (function () {
+      const stockUnit = document.getElementById("id_stock_unit");
+      const packageUnit = document.getElementById("id_package_unit");
+      const packageContent = document.getElementById("id_package_content");
+      const preview = document.getElementById("package-preview");
+      if (!stockUnit || !packageUnit || !packageContent || !preview) return;
+
+      function updatePreview() {
+        const stock = stockUnit.value.trim() || "unit";
+        const pack = packageUnit.value.trim() || "package";
+        const content = packageContent.value.trim() || "…";
+        preview.textContent = "1 " + pack + " = " + content + " " + stock;
+        document.querySelectorAll("[data-stock-label]").forEach((label) => {
+          label.textContent = stock;
+        });
+      }
+
+      function markChips() {
+        document.querySelectorAll("#package-chips [data-pack]").forEach((btn) => {
+          btn.classList.toggle("is-on", btn.dataset.pack === packageUnit.value.trim());
+        });
+        document.querySelectorAll("#stock-chips [data-stock-pick]").forEach((btn) => {
+          btn.classList.toggle("is-on", btn.dataset.stockPick === stockUnit.value.trim());
+        });
+      }
+
+      document.querySelectorAll("#package-chips [data-pack]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          packageUnit.value = btn.dataset.pack;
+          if (!stockUnit.value.trim()) stockUnit.value = btn.dataset.stock;
+          if (!packageContent.value.trim()) packageContent.value = btn.dataset.content;
+          updatePreview();
+          markChips();
+        });
+      });
+      document.querySelectorAll("#stock-chips [data-stock-pick]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          stockUnit.value = btn.dataset.stockPick;
+          updatePreview();
+          markChips();
+        });
+      });
+      [stockUnit, packageUnit, packageContent].forEach((input) => {
+        input.addEventListener("input", () => {
+          updatePreview();
+          markChips();
+        });
+      });
+
+      const rows = document.getElementById("sale-unit-rows");
+      const addButton = document.getElementById("add-sale-unit");
+      const totalForms = document.getElementById("id_sale_units-TOTAL_FORMS");
+      function addSaleUnit() {
+        const index = totalForms.value;
+        const row = document.createElement("div");
+        row.className = "sale-unit sell-line";
+        row.innerHTML =
+          '<input type="hidden" name="sale_units-' + index + '-id" id="id_sale_units-' + index + '-id">' +
+          '<div class="pf-field">' +
+          '<label class="sale-unit-label">Sell / Iib</label>' +
+          '<input type="number" name="sale_units-' + index + '-quantity" step="0.001" min="0.001" placeholder="10" id="id_sale_units-' + index + '-quantity" inputmode="decimal">' +
+          '</div>' +
+          '<span class="unit-name" data-stock-label></span>' +
+          '<div class="pf-field">' +
+          '<label class="sale-unit-label">Price $ / Qiime $</label>' +
+          '<input type="number" name="sale_units-' + index + '-selling_price" step="0.01" min="0" placeholder="18" id="id_sale_units-' + index + '-selling_price" inputmode="decimal">' +
+          '</div>';
+        rows.appendChild(row);
+        totalForms.value = String(Number(index) + 1);
+        updatePreview();
+      }
+      if (addButton) addButton.addEventListener("click", addSaleUnit);
+
+      const sizeRows = document.getElementById("stock-size-rows");
+      const addSizeButton = document.getElementById("add-stock-size");
+      const sizeTotal = document.getElementById("id_stock_sizes-TOTAL_FORMS");
+      function cartonFields(sizeIndex, cartonIndex, pieces, price) {
+        return (
+          '<div class="sale-unit carton-row">' +
+          '<div class="pf-field">' +
+          '<label class="sale-unit-label">Geli tirada ku jira hal kartoon</label>' +
+          '<input type="number" name="stock_sizes-' + sizeIndex + '-carton-' + cartonIndex + '-pieces" min="2" step="1" placeholder="10" value="' + (pieces || "") + '" inputmode="numeric">' +
+          '</div>' +
+          '<div class="pf-field">' +
+          '<label class="sale-unit-label">Geli qiimaha hal kartoon ku soo iibsaday</label>' +
+          '<input type="number" name="stock_sizes-' + sizeIndex + '-carton-' + cartonIndex + '-buy" min="0" step="0.01" placeholder="0.00" inputmode="decimal">' +
+          '</div>' +
+          '<div class="pf-field">' +
+          '<label class="sale-unit-label">Geli qiimaha aad hal kartoon ku iibinayso</label>' +
+          '<input type="number" name="stock_sizes-' + sizeIndex + '-carton-' + cartonIndex + '-price" min="0" step="0.01" placeholder="17.00" value="' + (price || "") + '" inputmode="decimal">' +
+          '</div>' +
+          '<button type="button" class="button tiny secondary remove-carton">Remove</button>' +
+          '</div>'
+        );
+      }
+      function nextCartonIndex(block) {
+        const used = [...block.querySelectorAll(".carton-row input[name$='-pieces']")].map((input) => {
+          const match = input.name.match(/-carton-(\d+)-pieces$/);
+          return match ? Number(match[1]) : -1;
+        });
+        return used.length ? Math.max(...used) + 1 : 0;
+      }
+      function bindSizeBlock(block) {
+        const add = block.querySelector(".add-carton");
+        if (!add || add.dataset.bound) return;
+        add.dataset.bound = "1";
+        add.addEventListener("click", () => {
+          const index = block.dataset.sizeIndex;
+          const row = document.createElement("div");
+          row.innerHTML = cartonFields(index, nextCartonIndex(block), "", "");
+          block.querySelector(".carton-rows").appendChild(row.firstChild);
+        });
+      }
+      if (sizeRows) {
+        sizeRows.addEventListener("click", (event) => {
+          const button = event.target.closest(".remove-carton");
+          if (!button) return;
+          const row = button.closest(".carton-row");
+          if (row) row.remove();
+        });
+        sizeRows.querySelectorAll(".size-block").forEach(bindSizeBlock);
+      }
+      function addStockSize() {
+        if (!sizeRows || !sizeTotal) return;
+        const index = sizeTotal.value;
+        const block = document.createElement("div");
+        block.className = "size-block";
+        block.dataset.sizeIndex = index;
+        block.innerHTML =
+          '<input type="hidden" name="stock_sizes-' + index + '-id" id="id_stock_sizes-' + index + '-id">' +
+          '<div class="sale-unit stock-size size-top">' +
+          '<div class="pf-field">' +
+          '<label class="sale-unit-label">Geli cabbirka, tusaale: 1L, 1kg, 500ml, 250g</label>' +
+          '<input type="text" name="stock_sizes-' + index + '-label" maxlength="40" placeholder="1 L" id="id_stock_sizes-' + index + '-label">' +
+          '</div>' +
+          '<div class="pf-field">' +
+          '<label class="sale-unit-label">Geli qiimaha hal xabo lagu iibinayo</label>' +
+          '<input type="number" name="stock_sizes-' + index + '-selling_price" step="0.01" min="0" placeholder="2.00" id="id_stock_sizes-' + index + '-selling_price" inputmode="decimal">' +
+          '</div>' +
+          '</div>' +
+          '<p class="carton-caption">Kartoon</p>' +
+          '<div class="carton-rows">' + cartonFields(index, 0, "", "") + '</div>' +
+          '<button type="button" class="button tiny secondary add-carton">+ Add carton</button>';
+        sizeRows.appendChild(block);
+        sizeTotal.value = String(Number(index) + 1);
+        bindSizeBlock(block);
+        block.querySelector("input[type='text']").focus();
+      }
+      if (addSizeButton) addSizeButton.addEventListener("click", addStockSize);
+
+      document.querySelectorAll("[data-open]").forEach((button) => {
+        button.addEventListener("click", () => {
+          const panel = document.getElementById(button.dataset.open);
+          panel.hidden = !panel.hidden;
+          if (!panel.hidden) panel.querySelector("input").focus();
+        });
+      });
+      updatePreview();
+      markChips();
+    })();
+  </script>
+{% endblock %}

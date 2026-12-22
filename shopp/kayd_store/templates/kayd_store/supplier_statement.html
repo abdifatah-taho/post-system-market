@@ -1,0 +1,265 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Statement · {{ supplier.name }} · {{ shop_name }}</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Libre+Baskerville:ital,wght@0,400;0,700;1,400&family=Source+Sans+3:wght@400;600;700&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --ink: #1a2744;
+      --blue: #1e3a6e;
+      --red: #c62828;
+      --paper: #fffdf8;
+      --muted: #5a6478;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; min-height: 100vh; color: var(--ink);
+      font: 14px/1.45 "Source Sans 3", sans-serif;
+      background: linear-gradient(160deg, #c5d0de 0%, #e8edf3 45%, #d2dae6 100%);
+    }
+    .toolbar {
+      display: flex; flex-wrap: wrap; gap: 0.5rem; justify-content: flex-end;
+      padding: 0.75rem 1rem; background: rgba(255,255,255,0.9);
+      border-bottom: 1px solid #cfd6e2; position: sticky; top: 0; z-index: 5;
+    }
+    .toolbar a, .toolbar button {
+      appearance: none; border: 1px solid #cfd6e2; background: white; color: var(--ink);
+      border-radius: 6px; padding: 0.45rem 0.9rem; font: 600 0.88rem/1 "Source Sans 3", sans-serif;
+      text-decoration: none; cursor: pointer;
+    }
+    .toolbar button.primary { background: var(--red); border-color: var(--red); color: white; }
+    .pad {
+      width: min(760px, calc(100% - 1.5rem)); margin: 1.25rem auto 2rem; padding: 0 0 0.65rem;
+      background: linear-gradient(180deg, #e8dcc8 0%, #d9cbb4 100%);
+      box-shadow: 0 18px 40px rgba(30, 40, 60, 0.22);
+    }
+    .pad-staples { display: flex; justify-content: center; gap: 4.5rem; padding: 0.45rem 0 0.35rem; }
+    .pad-staples span { width: 14px; height: 8px; border-radius: 2px; background: #9a8b72; }
+    .sheet {
+      margin: 0 0.55rem; background: var(--paper); border: 1px solid #cfc3ae;
+      padding: 1.1rem 1.25rem 1rem;
+    }
+    .top-row { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 0.35rem; }
+    .logo-mark { width: 48px; height: 48px; color: var(--blue); }
+    .logo-mark svg { width: 100%; height: 100%; }
+    .tel-line {
+      display: flex; align-items: center; gap: 0.4rem; color: var(--blue);
+      font-weight: 700; text-decoration: none;
+    }
+    .tel-line .wa {
+      width: 22px; height: 22px; border-radius: 50%; background: #25d366;
+      display: grid; place-items: center;
+    }
+    .tel-line .wa svg { width: 14px; height: 14px; fill: white; }
+    .shop-block { text-align: center; margin: 0.15rem 0 0.85rem; }
+    .shop-block h1 {
+      margin: 0; font-family: "Libre Baskerville", Georgia, serif;
+      font-size: clamp(1.45rem, 3.5vw, 1.9rem); color: var(--blue);
+    }
+    .meta-row {
+      display: grid; grid-template-columns: 1fr auto 1fr; align-items: center;
+      gap: 0.75rem; margin-bottom: 0.95rem;
+    }
+    .meta-box {
+      border: 1.5px solid var(--red); border-radius: 6px; padding: 0.35rem 0.55rem;
+      display: flex; align-items: baseline; gap: 0.4rem; min-height: 2.1rem;
+    }
+    .meta-box.date { justify-self: end; }
+    .meta-box .lbl { font-weight: 700; color: var(--red); }
+    .meta-box .val { font-weight: 700; font-variant-numeric: tabular-nums; }
+    .doc-title {
+      margin: 0; text-align: center; font-family: "Libre Baskerville", Georgia, serif;
+      font-style: italic; font-size: 1.45rem; font-weight: 700; color: var(--blue);
+    }
+    .party { margin-bottom: 0.85rem; }
+    .party-line {
+      display: grid; grid-template-columns: auto 1fr; gap: 0.45rem; align-items: end;
+      margin-bottom: 0.45rem; font-weight: 700; color: var(--blue);
+    }
+    .party-line.two { grid-template-columns: auto 1fr auto minmax(8rem, 11rem); }
+    .party-line .dots {
+      border-bottom: 1.5px dotted #7a8498; min-height: 1.25rem; color: var(--ink);
+      font-weight: 600; padding: 0 0.2rem 0.1rem;
+    }
+    .items { width: 100%; border-collapse: collapse; border: 1.5px solid var(--red); }
+    .items thead th {
+      background: var(--red); color: white; font-size: 0.78rem; font-weight: 700;
+      padding: 0.45rem 0.35rem; border-right: 1px solid rgba(255,255,255,0.35); text-align: center;
+    }
+    .items thead th:last-child { border-right: 0; }
+    .items thead th.left { text-align: left; padding-left: 0.5rem; }
+    .items tbody td {
+      border-right: 1px solid var(--red); border-bottom: 1px solid #e7b0b0;
+      padding: 0.4rem 0.4rem; font-variant-numeric: tabular-nums; vertical-align: top;
+    }
+    .items tbody td:last-child { border-right: 0; }
+    .items .c { text-align: center; }
+    .items .r { text-align: right; }
+    .items .left { text-align: left; font-weight: 600; }
+    .items .muted { font-weight: 500; color: var(--muted); font-size: 0.82rem; }
+    .items a { color: var(--blue); text-decoration: none; }
+    .summary-grid {
+      margin-top: 0.9rem; display: grid; grid-template-columns: repeat(4, 1fr); gap: 0.55rem;
+    }
+    .summary-grid article {
+      border: 1.5px solid var(--red); padding: 0.55rem 0.65rem; text-align: center;
+    }
+    .summary-grid span {
+      display: block; font-size: 0.72rem; letter-spacing: 0.08em; text-transform: uppercase;
+      color: var(--muted); font-weight: 700; margin-bottom: 0.2rem;
+    }
+    .summary-grid strong {
+      font-size: 1.1rem; font-variant-numeric: tabular-nums; color: var(--ink);
+    }
+    .summary-grid article.due {
+      background: var(--red); color: white; border-color: var(--red);
+    }
+    .summary-grid article.due span { color: rgba(255,255,255,0.85); }
+    .summary-grid article.due strong { color: white; }
+    .bottom {
+      margin-top: 1.1rem; display: flex; justify-content: space-between; gap: 1rem;
+      color: var(--blue); font-size: 0.88rem; font-weight: 600;
+    }
+    .bottom .shop { font-family: "Libre Baskerville", Georgia, serif; }
+    .empty { text-align: center; color: var(--muted); padding: 1.5rem 0.5rem; }
+    @media print {
+      @page { margin: 8mm; size: A4; }
+      body { background: white; }
+      .toolbar { display: none !important; }
+      .pad { width: 100%; margin: 0; padding: 0; background: none; box-shadow: none; }
+      .pad-staples { display: none; }
+      .sheet { margin: 0; border: 0; padding: 0; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+      .items a { color: inherit; }
+    }
+    @media (max-width: 640px) {
+      .meta-row, .summary-grid { grid-template-columns: 1fr; }
+      .meta-box.date { justify-self: stretch; }
+      .party-line.two { grid-template-columns: auto 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <div class="toolbar">
+    <a href="{% url 'kayd_store:supplier_account' supplier.pk %}">Supplier account</a>
+    <a href="{% url 'kayd_store:purchase_create' %}?supplier={{ supplier.pk }}">Add purchase</a>
+    <button type="button" class="primary" onclick="window.print()">Print statement</button>
+  </div>
+
+  <div class="pad">
+    <div class="pad-staples" aria-hidden="true"><span></span><span></span></div>
+    <article class="sheet">
+      <div class="top-row">
+        <div class="logo-mark" aria-hidden="true">
+          <svg viewBox="0 0 64 64" fill="none"><rect x="10" y="18" width="44" height="28" rx="3" stroke="currentColor" stroke-width="3"/><path d="M18 18V14h28v4" stroke="currentColor" stroke-width="3"/><path d="M22 32h20M22 38h12" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg>
+        </div>
+        {% if shop_phone %}
+          <a class="tel-line" href="https://wa.me/{{ shop_phone|cut:'+'|cut:' '|cut:'-' }}">
+            <span class="wa" aria-hidden="true">
+              <svg viewBox="0 0 24 24"><path d="M20.5 3.5A11 11 0 0 0 3.2 17.7L2 22l4.4-1.2A11 11 0 1 0 20.5 3.5zm-8.6 17a9.1 9.1 0 0 1-4.6-1.3l-.3-.2-2.6.7.7-2.5-.2-.3a9.1 9.1 0 1 1 7 3.6zm5-6.8c-.3-.1-1.6-.8-1.8-.9s-.4-.1-.6.1-.7.9-.8 1-.3.2-.6.1a7.4 7.4 0 0 1-2.2-1.4 8.2 8.2 0 0 1-1.5-1.9c-.2-.3 0-.4.1-.6l.4-.5.3-.4c.1-.2 0-.3 0-.5l-.8-2c-.2-.5-.4-.4-.6-.4h-.5c-.2 0-.5.1-.7.3s-1 1-1 2.4 1 2.8 1.2 3a11.7 11.7 0 0 0 4.5 4c.6.3 1.1.4 1.5.5.6.2 1.2.2 1.6.1.5-.1 1.6-.7 1.8-1.3s.2-1.2.2-1.3-.2-.2-.5-.3z"/></svg>
+            </span>
+            {{ shop_phone }}
+          </a>
+        {% endif %}
+      </div>
+
+      <header class="shop-block">
+        <h1>{{ shop_name }}</h1>
+      </header>
+
+      <div class="meta-row">
+        <div class="meta-box"><span class="lbl">No.</span><span class="val">S-{{ supplier.pk }}</span></div>
+        <h2 class="doc-title">STATEMENT</h2>
+        <div class="meta-box date"><span class="lbl">Date</span><span class="val">{{ today }}</span></div>
+      </div>
+
+      <section class="party">
+        <div class="party-line">
+          <span>Supplier</span>
+          <span class="dots">{{ supplier.name }}</span>
+        </div>
+        <div class="party-line two">
+          <span>Address</span>
+          <span class="dots">{{ supplier.address|default:"" }}</span>
+          <span>Mo.</span>
+          <span class="dots">{{ supplier.phone|default:"" }}</span>
+        </div>
+      </section>
+
+      <div class="summary-grid">
+        <article>
+          <span>Opening</span>
+          <strong>{{ currency_symbol }}{{ supplier.opening_balance|floatformat:2 }}</strong>
+        </article>
+        <article>
+          <span>Purchases</span>
+          <strong>{{ currency_symbol }}{{ supplier.total_purchases|floatformat:2 }}</strong>
+        </article>
+        <article>
+          <span>Paid</span>
+          <strong>{{ currency_symbol }}{{ supplier.total_paid|floatformat:2 }}</strong>
+        </article>
+        <article class="due">
+          <span>Balance due</span>
+          <strong>{{ currency_symbol }}{{ supplier.current_balance|floatformat:2 }}</strong>
+        </article>
+      </div>
+
+      <table class="items" style="margin-top:0.9rem">
+        <thead>
+          <tr>
+            <th style="width:12%">Date</th>
+            <th class="left" style="width:38%">Particulars</th>
+            <th style="width:16%">Debit</th>
+            <th style="width:16%">Credit</th>
+            <th style="width:18%">Balance</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for row in ledger %}
+            <tr>
+              <td class="c">{{ row.date }}</td>
+              <td class="left">
+                {% if row.kind == "purchase" %}
+                  <a href="{% url 'kayd_store:purchase_invoice' row.purchase.pk %}">Purchase #{{ row.purchase.pk }}</a>
+                  <div class="muted">{{ row.purchase.get_status_display }}</div>
+                {% elif row.kind == "opening" %}
+                  Opening balance
+                {% else %}
+                  Payment · {{ row.payment.account.name }}
+                  {% if row.payment.purchase_id %}
+                    <div class="muted">Against purchase #{{ row.payment.purchase_id }}</div>
+                  {% endif %}
+                {% endif %}
+              </td>
+              <td class="r">{% if row.debit %}{{ currency_symbol }}{{ row.debit|floatformat:2 }}{% else %}—{% endif %}</td>
+              <td class="r">{% if row.credit %}{{ currency_symbol }}{{ row.credit|floatformat:2 }}{% else %}—{% endif %}</td>
+              <td class="r">{{ currency_symbol }}{{ row.balance|floatformat:2 }}</td>
+            </tr>
+          {% empty %}
+            <tr>
+              <td colspan="5" class="empty">No purchases or payments yet.</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+
+      <footer class="bottom">
+        <span>Supplier account statement</span>
+        <span class="shop">{{ shop_name }}</span>
+      </footer>
+    </article>
+  </div>
+
+  <script>
+    (function () {
+      if (new URLSearchParams(window.location.search).get("print") === "1") {
+        setTimeout(function () { window.print(); }, 280);
+      }
+    })();
+  </script>
+</body>
+</html>

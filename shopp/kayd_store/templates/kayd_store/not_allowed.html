@@ -1,0 +1,11 @@
+{% extends "kayd_store/base.html" %}
+
+{% block title %}Not allowed{% endblock %}
+
+{% block content %}
+  <section class="card empty">
+    <h1>Not allowed</h1>
+    <p>This account cannot open that page. Ask the owner to change the permissions.</p>
+    <p><a class="button" href="{% url 'kayd_store:dashboard' %}">Back to the dashboard</a></p>
+  </section>
+{% endblock %}

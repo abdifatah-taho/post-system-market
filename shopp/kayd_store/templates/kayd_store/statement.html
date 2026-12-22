@@ -1,0 +1,191 @@
+{% extends "kayd_store/base.html" %}
+
+{% block title %}{{ title }}{% endblock %}
+{% block main_class %}reports-main{% endblock %}
+
+{% block content %}
+  <div class="page-head no-print">
+    <div>
+      <h1>{{ title }}</h1>
+      {% if mode == "income" %}
+        <p class="intro">{{ period_label }}. Sales are the money charged, after discount. Credit sales count.</p>
+      {% elif mode == "balance" %}
+        <p class="intro">As of today, {{ today|date:"j M Y" }}. These balances are current.</p>
+      {% elif mode == "receivable" %}
+        <p class="intro">Lacagta aad customers-ka ku leedahay, iyo inta maalmood ay socotay. Maanta {{ today|date:"j M Y" }}.</p>
+      {% else %}
+        <p class="intro">Lacagta ay suppliers-ku kugu leeyihiin, iyo inta maalmood ay socotay. Maanta {{ today|date:"j M Y" }}.</p>
+      {% endif %}
+    </div>
+    <div class="head-actions">
+      <a class="button secondary" href="{% url 'kayd_store:reports' %}{% if report_query %}?{{ report_query }}{% endif %}">Reports</a>
+      <button type="button" class="button" onclick="window.print()">Print</button>
+    </div>
+  </div>
+
+  <nav class="statement-board no-print" aria-label="Statements">
+    <a class="statement-card {% if mode == 'income' %}is-on{% endif %}" href="{% url 'kayd_store:report_income' %}{% if report_query %}?{{ report_query }}{% endif %}">
+      <span>Income statement</span>
+      <strong>Sales, cost of goods sold, expenses</strong>
+    </a>
+    <a class="statement-card {% if mode == 'receivable' %}is-on{% endif %}" href="{% url 'kayd_store:report_receivable' %}">
+      <span>Lacagta aan customers-ka ku leenahay</span>
+      <strong>Customers iyo maalmaha</strong>
+    </a>
+    <a class="statement-card {% if mode == 'payable' %}is-on{% endif %}" href="{% url 'kayd_store:report_payable' %}">
+      <span>Lacagta ay inagu leeyihiin suppliers-ku</span>
+      <strong>Suppliers iyo maalmaha</strong>
+    </a>
+    <a class="statement-card {% if mode == 'balance' %}is-on{% endif %}" href="{% url 'kayd_store:report_balance' %}">
+      <span>Balance sheet</span>
+      <strong>What the shop has and owes today</strong>
+    </a>
+  </nav>
+
+  {% if mode == "income" %}
+    <form method="get" class="report-filters card no-print">
+      <div class="report-period-tabs" role="group" aria-label="Period">
+        <a class="button tiny {% if period == 'daily' %}is-on{% else %}secondary{% endif %}" href="?period=daily">Daily</a>
+        <a class="button tiny {% if period == 'weekly' %}is-on{% else %}secondary{% endif %}" href="?period=weekly">Weekly</a>
+        <a class="button tiny {% if period == 'monthly' %}is-on{% else %}secondary{% endif %}" href="?period=monthly">Monthly</a>
+        <a class="button tiny {% if period == 'yearly' %}is-on{% else %}secondary{% endif %}" href="?period=yearly">Yearly</a>
+        <button type="submit" name="period" value="custom" class="button tiny {% if period == 'custom' %}is-on{% else %}secondary{% endif %}">Custom</button>
+      </div>
+      <div class="report-custom-dates">
+        <div class="field">
+          <label for="report-start">From</label>
+          <input type="date" id="report-start" name="start" value="{{ start|date:'Y-m-d' }}">
+        </div>
+        <div class="field">
+          <label for="report-end">To</label>
+          <input type="date" id="report-end" name="end" value="{{ end|date:'Y-m-d' }}">
+        </div>
+        <button type="submit" name="period" value="custom" class="button">Apply dates</button>
+      </div>
+    </form>
+
+    <article class="stmt-sheet">
+      <header>
+        <p>{{ shop_name }}</p>
+        <h2>Income statement</h2>
+        <p>{{ period_label }} · {{ start|date:"j M Y" }}{% if start != end %} – {{ end|date:"j M Y" }}{% endif %}</p>
+      </header>
+      <div class="stmt-line">
+        <span>Sales revenue</span>
+        <strong>${{ revenue|floatformat:2 }}</strong>
+      </div>
+      <div class="stmt-line is-minus">
+        <span>Cost of goods sold</span>
+        <strong>${{ cogs|floatformat:2 }}</strong>
+      </div>
+      <div class="stmt-line is-total">
+        <span>Gross profit</span>
+        <strong>${{ gross|floatformat:2 }}</strong>
+      </div>
+      <div class="stmt-line is-minus">
+        <span>Expenses</span>
+        <strong>${{ expenses|floatformat:2 }}</strong>
+      </div>
+      <div class="stmt-line is-result {% if net < 0 %}is-loss{% else %}is-gain{% endif %}">
+        <span>{% if net < 0 %}Net loss{% else %}Net income{% endif %}</span>
+        <strong>${{ net|floatformat:2 }}</strong>
+      </div>
+    </article>
+  {% elif mode == "balance" %}
+    <article class="stmt-sheet">
+      <header>
+        <p>{{ shop_name }}</p>
+        <h2>Balance sheet</h2>
+        <p>As of {{ today|date:"j M Y" }}</p>
+      </header>
+      <h3>Assets</h3>
+      {% for account in accounts %}
+        <div class="stmt-line">
+          <span>{{ account.name }}</span>
+          <strong>${{ account.balance|floatformat:2 }}</strong>
+        </div>
+      {% endfor %}
+      <div class="stmt-line">
+        <span>Cash in the tills</span>
+        <strong>${{ cash|floatformat:2 }}</strong>
+      </div>
+      <div class="stmt-line">
+        <span>Stock on hand</span>
+        <strong>${{ inventory|floatformat:2 }}</strong>
+      </div>
+      <div class="stmt-line">
+        <span>Lacagta aan customers-ka ku leenahay</span>
+        <strong>${{ owed_to_you|floatformat:2 }}</strong>
+      </div>
+      <div class="stmt-line is-total">
+        <span>Total assets</span>
+        <strong>${{ assets|floatformat:2 }}</strong>
+      </div>
+      <h3>Liabilities</h3>
+      <div class="stmt-line">
+        <span>Lacagta ay inagu leeyihiin suppliers-ku</span>
+        <strong>${{ you_owe|floatformat:2 }}</strong>
+      </div>
+      <div class="stmt-line is-total">
+        <span>Total liabilities</span>
+        <strong>${{ you_owe|floatformat:2 }}</strong>
+      </div>
+      <div class="stmt-line is-result {% if equity < 0 %}is-loss{% else %}is-gain{% endif %}">
+        <span>Difference</span>
+        <strong>${{ equity|floatformat:2 }}</strong>
+      </div>
+      <p class="help">Difference is assets minus liabilities.</p>
+    </article>
+  {% else %}
+    <article class="stmt-sheet">
+      <header>
+        <h2>{% if mode == "receivable" %}Lacagta aan customers-ka ku leenahay{% else %}Lacagta ay inagu leeyihiin suppliers-ku{% endif %}</h2>
+        <p>As of {{ today|date:"j M Y" }}</p>
+      </header>
+      {% if rows %}
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>{% if mode == "receivable" %}Customer{% else %}Supplier{% endif %}</th>
+                <th>Phone</th>
+                <th>Since</th>
+                <th>Days</th>
+                <th>Amount</th>
+                {% if mode == "receivable" %}<th class="no-print">Remind me</th><th class="no-print"></th>{% endif %}
+              </tr>
+            </thead>
+            <tbody>
+              {% for row in rows %}
+                <tr>
+                  <td><a href="{{ row.url }}">{{ row.name }}</a></td>
+                  <td>{{ row.phone|default:"—" }}</td>
+                  <td>{{ row.since|date:"j M Y" }}</td>
+                  <td>{% if row.days == 0 %}Today{% else %}{{ row.days }} day{{ row.days|pluralize }}{% endif %}</td>
+                  <td>${{ row.balance|floatformat:2 }}</td>
+                  {% if mode == "receivable" %}
+                    <td class="no-print">
+                      <form method="post" action="{% url 'kayd_store:customer_remind' row.customer.pk %}" class="remind-form">
+                        {% csrf_token %}
+                        <input type="hidden" name="next" value="{{ request.get_full_path }}">
+                        <input type="date" name="remind_on" value="{{ row.customer.remind_on|date:'Y-m-d' }}" aria-label="Remind me for {{ row.name }}">
+                        <button type="submit" class="button tiny">Save</button>
+                      </form>
+                    </td>
+                    <td class="no-print"><a class="button tiny secondary" href="{{ row.statement_url }}">Statement</a></td>
+                  {% endif %}
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+        <div class="stmt-line is-result is-gain">
+          <span>Total</span>
+          <strong>${{ total|floatformat:2 }}</strong>
+        </div>
+      {% else %}
+        <p class="empty-note">{% if mode == "receivable" %}Hadda customers kuma lihid.{% else %}Suppliers hadda kuguma laha.{% endif %}</p>
+      {% endif %}
+    </article>
+  {% endif %}
+{% endblock %}

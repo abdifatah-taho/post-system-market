@@ -1,0 +1,291 @@
+{% extends "kayd_store/base.html" %}
+
+{% block title %}{{ customer.name }}{% endblock %}
+
+{% block content %}
+  <div class="page-head">
+    <div>
+      <h1>{{ customer.name }}</h1>
+      <p class="intro">Full account — shopping by date, payments, and running balance.</p>
+    </div>
+    <div class="page-tools">
+      <a class="button tiny" href="{% url 'kayd_store:customer_statement' customer.pk %}">Print statement</a>
+      <a class="button" href="#borrowed">He borrowed</a>
+      <a class="button" href="#daily-pills">Daily pills</a>
+      <a class="button tiny" href="{% url 'kayd_store:customer_pay' customer.pk %}">Record payment</a>
+      <a class="button" href="{% url 'kayd_store:customer_edit' customer.pk %}">Edit</a>
+    </div>
+  </div>
+
+  <section class="summary summary-4">
+    <article>
+      <span>Opening balance</span>
+      <strong>${{ customer.opening_balance|floatformat:2 }}</strong>
+    </article>
+    <article>
+      <span>Total sales</span>
+      <strong>${{ customer.total_sales|floatformat:2 }}</strong>
+    </article>
+    <article>
+      <span>Total paid</span>
+      <strong>${{ customer.total_paid|floatformat:2 }}</strong>
+    </article>
+    <article>
+      <span>Balance due</span>
+      <strong>${{ customer.current_balance|floatformat:2 }}</strong>
+    </article>
+  </section>
+
+  <section class="history" id="borrowed">
+    <h2>He borrowed</h2>
+    <p class="help">When he says give me money, add it here. It goes on his account as what he owes, and it leaves Cash, Saad, or eDahab.</p>
+    <form class="pill-spot" method="post" action="{% url 'kayd_store:customer_lend' customer.pk %}">
+      {% csrf_token %}
+      <div class="pos-accounts">
+        {% for account in accounts %}
+          <label class="pos-account">
+            <input type="radio" name="account" value="{{ account.pk }}" {% if account.name == "Cash" %}checked{% endif %}>
+            <span class="pos-account-text">{{ account.name }}{% if account.phone %}<small>{{ account.phone }}</small>{% endif %}</span>
+          </label>
+        {% endfor %}
+      </div>
+      <div class="pill-line">
+        <label for="loan-date">Date</label>
+        <input id="loan-date" type="date" name="entry_date" value="{{ today }}">
+        <label for="loan-amount">Dollars</label>
+        <input id="loan-amount" type="number" name="amount" min="0.01" step="0.01" placeholder="20.00">
+        <label for="loan-notes">Note</label>
+        <input id="loan-notes" type="text" name="notes" maxlength="180" placeholder="He borrowed">
+        <button class="button" type="submit">Add to his account</button>
+      </div>
+    </form>
+  </section>
+
+  <div class="account-grid">
+    <section class="account-block">
+      <h2>Details</h2>
+      <p>{{ customer.phone|default:"No phone" }}</p>
+      <p>{{ customer.address|default:"No address" }}</p>
+      {% if customer.notes %}<p>{{ customer.notes }}</p>{% endif %}
+    </section>
+    <section class="account-block">
+      <h2>Payment reminder</h2>
+      <p class="help">Pick the day they should pay. On that day, Alerts shows them if they still owe, and you can print or save the statement.</p>
+      <form method="post" action="{% url 'kayd_store:customer_remind' customer.pk %}" class="remind-form">
+        {% csrf_token %}
+        <label for="remind-on">Remind me on</label>
+        <input id="remind-on" type="date" name="remind_on" value="{{ customer.remind_on|date:'Y-m-d' }}">
+        <button type="submit" class="button tiny">Save date</button>
+      </form>
+      {% if customer.remind_on %}
+        <p>Reminder: {{ customer.remind_on|date:"j M Y" }}</p>
+      {% endif %}
+    </section>
+    <section class="account-block">
+      <h2>Activity</h2>
+      <p>{{ sales_count }} shopping day charge{{ sales_count|pluralize }}</p>
+      <p>
+        Last shop:
+        {% if last_sale %}{{ last_sale.sale_date }} — ${{ last_sale.total|floatformat:2 }}{% else %}None yet{% endif %}
+      </p>
+    </section>
+  </div>
+
+  <section class="history" id="daily-pills">
+    <h2>Daily pills</h2>
+    <p class="help">Each payout is one day's value. Advance is the days times that value. 3 days × 30,000 = 90,000 shillings, and the dollars leave his fund and the cash account.</p>
+    <section class="summary summary-4">
+      <article>
+        <span>Dollars left</span>
+        <strong>${{ pill_balance|floatformat:2 }}</strong>
+      </article>
+      <article>
+        <span>Shillings left</span>
+        <strong>{% if shillings_left_label %}{{ shillings_left_label }} SLSh{% else %}0{% endif %}</strong>
+      </article>
+      <article>
+        <span>Each day</span>
+        <strong>{% if give_today_label %}{{ give_today_label }} SLSh{% else %}—{% endif %}</strong>
+      </article>
+      <article>
+        <span>Days left</span>
+        <strong>{{ pill_days }}</strong>
+      </article>
+    </section>
+    {% if pill_caught %}
+      <p class="pill-caught">Caught in
+        {% for row in pill_caught %}
+          <strong>{{ row.account__name }}{% if row.account__phone %} · {{ row.account__phone }}{% endif %} ${{ row.total|floatformat:2 }}</strong>
+        {% endfor %}
+      </p>
+    {% endif %}
+    {% if pots %}
+      <p class="pill-caught">Each rate
+        {% for pot in pots reversed %}
+          <strong>$1 = {{ pot.rate_label }} · {{ pot.shillings_label }} SLSh · ${{ pot.dollars_left|floatformat:2 }}{% if pot.account_name %} · {{ pot.account_name }}{% endif %}</strong>
+        {% endfor %}
+      </p>
+    {% endif %}
+
+    <form class="pill-spot" method="post" action="{% url 'kayd_store:customer_daily' customer.pk %}">
+      {% csrf_token %}
+      <div class="pos-accounts">
+        {% for account in accounts %}
+          <label class="pos-account">
+            <input type="radio" name="account" value="{{ account.pk }}" {% if account.name == "Cash" %}checked{% endif %}>
+            <span class="pos-account-text">{{ account.name }}{% if account.phone %}<small>{{ account.phone }}</small>{% endif %}</span>
+          </label>
+        {% endfor %}
+      </div>
+
+      <div class="pill-line">
+        <label for="pill-date">Date</label>
+        <input id="pill-date" type="date" name="entry_date" value="{{ today }}">
+        <label for="pill-amount">Dollars</label>
+        <input id="pill-amount" type="number" name="amount" min="0.01" step="0.01" placeholder="100.00">
+        <label for="pill-rate">$1 = SLSh</label>
+        <input id="pill-rate" type="number" name="exchange_rate" min="0.01" step="0.01" placeholder="11500">
+        <button class="button" type="submit" name="action" value="deposit">Catch dollars</button>
+      </div>
+
+      <div class="pill-line">
+        <label for="daily-shillings">Each day (SLSh)</label>
+        <input id="daily-shillings" type="number" name="daily_shillings" min="1" step="1" placeholder="30000" value="{% if daily_shillings %}{{ daily_shillings|floatformat:0 }}{% endif %}">
+        <label class="pos-account">
+          <input type="radio" name="take_mode" value="manual" {% if take_mode != "auto" %}checked{% endif %}>
+          Manual
+        </label>
+        <label class="pos-account">
+          <input type="radio" name="take_mode" value="auto" {% if take_mode == "auto" %}checked{% endif %}>
+          Auto
+        </label>
+        <button class="button tiny" type="submit" name="action" value="rate">Save</button>
+      </div>
+
+      <div class="pill-actions">
+        {% if pots|length > 1 %}
+          <label for="deposit-pot">Pay from</label>
+          <select id="deposit-pot" name="deposit_pot">
+            {% for pot in pots reversed %}
+              <option value="{{ pot.id }}" {% if forloop.first %}selected{% endif %}>$1 = {{ pot.rate_label }} · {{ pot.shillings_label }} SLSh</option>
+            {% endfor %}
+          </select>
+        {% endif %}
+        <button class="button" type="submit" name="action" value="take">Give today{% if give_today_label %} {{ give_today_label }} SLSh{% endif %}</button>
+        <label for="advance-days">Days</label>
+        <input id="advance-days" type="number" name="days" min="1" step="1" placeholder="3">
+        <button class="button" type="submit" name="action" value="advance">Advance</button>
+        <button class="button" type="submit" name="action" value="delay">Delay</button>
+        <button class="button secondary" type="submit" name="action" value="missed">Didn't come</button>
+      </div>
+    </form>
+
+    {% if daily_entries %}
+      <h3>Pill fund history</h3>
+      <ul class="pill-log">
+        {% for entry in daily_entries %}
+          <li>
+            <div>
+              <strong>
+                {% if entry.kind == "deposit" %}Caught ${{ entry.amount|floatformat:2 }}{% if entry.account %} · {{ entry.account.name }}{% endif %}
+                {% elif entry.kind == "missed" %}Didn't come
+                {% else %}{{ entry.shilling_label }} SLSh · −${{ entry.amount|floatformat:2 }}{% endif %}
+              </strong>
+              <span class="muted">
+                {{ entry.entry_date|date:"j M Y" }}
+                {% if entry.kind == "deposit" and entry.rate_label %} · $1 = {{ entry.rate_label }} SLSh{% endif %}
+                {% if entry.kind != "deposit" and entry.kind != "missed" and entry.source.rate_label %} · $1 = {{ entry.source.rate_label }} SLSh{% endif %}
+                {% if entry.notes %} · {{ entry.notes }}{% endif %}
+                {% if entry.kind != "deposit" and entry.kind != "missed" and entry.account %} · {{ entry.account.name }}{% endif %}
+              </span>
+            </div>
+            <form method="post" action="{% url 'kayd_store:customer_daily' customer.pk %}">
+              {% csrf_token %}
+              <input type="hidden" name="action" value="undo">
+              <input type="hidden" name="entry" value="{{ entry.pk }}">
+              <button class="button tiny secondary" type="submit">Undo</button>
+            </form>
+          </li>
+        {% endfor %}
+      </ul>
+    {% else %}
+      <section class="card empty"><p>No pill fund yet. Deposit their money first, then record each day they come.</p></section>
+    {% endif %}
+  </section>
+
+  <section class="history">
+    <h2>Account by date</h2>
+    {% if ledger_days %}
+      {% for day in ledger_days %}
+        <article class="customer-day">
+          <header class="customer-day-head">
+            <h3>{{ day.date|date:"l, j M Y" }}</h3>
+          </header>
+          {% for row in day.events %}
+            {% if row.kind == "sale" %}
+              <div class="customer-event">
+                <div class="customer-event-head">
+                  <div>
+                    <strong>Shopping #{{ row.sale.pk }}</strong>
+                    <span class="muted">{{ row.sale.payment_label }}</span>
+                  </div>
+                  <div class="page-tools">
+                    <a class="button tiny" href="{% url 'kayd_store:pos_invoice' row.sale.pk %}">Invoice</a>
+                    <a class="button tiny" href="{% url 'kayd_store:pos_detail' row.sale.pk %}">Open</a>
+                  </div>
+                </div>
+                {% if row.sale.items.all %}
+                  <ul class="customer-items">
+                    {% for item in row.sale.items.all %}
+                      <li>{{ item.product.name }} — {{ item.sold_label }} · ${{ item.line_total|floatformat:2 }}</li>
+                    {% endfor %}
+                  </ul>
+                {% endif %}
+                <div class="customer-event-money">
+                  <span>Total ${{ row.sale.total|floatformat:2 }}</span>
+                  <span>Paid ${{ row.sale.amount_paid|floatformat:2 }}</span>
+                  <span>Due ${{ row.sale.due|floatformat:2 }}</span>
+                  <strong>Balance ${{ row.balance|floatformat:2 }}</strong>
+                </div>
+              </div>
+            {% elif row.kind == "loan" %}
+              <div class="customer-event">
+                <div class="customer-event-head">
+                  <div>
+                    <strong>Borrowed</strong>
+                    <span class="muted">{{ row.loan.account.name }}{% if row.loan.notes %} · {{ row.loan.notes }}{% endif %}</span>
+                  </div>
+                  <form method="post" action="{% url 'kayd_store:customer_lend' customer.pk %}">
+                    {% csrf_token %}
+                    <input type="hidden" name="action" value="undo">
+                    <input type="hidden" name="loan" value="{{ row.loan.pk }}">
+                    <button class="button tiny secondary" type="submit">Undo</button>
+                  </form>
+                </div>
+                <div class="customer-event-money">
+                  <span>He took ${{ row.loan.amount|floatformat:2 }}</span>
+                  <strong>Balance ${{ row.balance|floatformat:2 }}</strong>
+                </div>
+              </div>
+            {% else %}
+              <div class="customer-event is-payment">
+                <div class="customer-event-head">
+                  <div>
+                    <strong>Payment</strong>
+                    <span class="muted">{{ row.payment.account.name }}{% if row.payment.notes %} · {{ row.payment.notes }}{% endif %}</span>
+                  </div>
+                </div>
+                <div class="customer-event-money">
+                  <span>Received ${{ row.payment.amount|floatformat:2 }}</span>
+                  <strong>Balance ${{ row.balance|floatformat:2 }}</strong>
+                </div>
+              </div>
+            {% endif %}
+          {% endfor %}
+        </article>
+      {% endfor %}
+    {% else %}
+      <section class="card empty"><p>No shopping, loans, or payments yet.</p></section>
+    {% endif %}
+  </section>
+{% endblock %}

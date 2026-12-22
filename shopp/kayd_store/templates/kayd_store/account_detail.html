@@ -1,0 +1,231 @@
+{% extends "kayd_store/base.html" %}
+
+{% block title %}{{ account.name }}{% endblock %}
+
+{% block content %}
+  <div class="page-head">
+    <div>
+      <h1>{{ account.name }}</h1>
+      <p class="intro">Account</p>
+    </div>
+    <div class="page-tools">
+      <a class="button tiny" href="{% url 'kayd_store:expense_create' %}">Add expense</a>
+      <a class="button" href="{% url 'kayd_store:account_edit' account.pk %}">Edit</a>
+    </div>
+  </div>
+
+  <section class="summary summary-4">
+    <article>
+      <span>Received</span>
+      <strong>${{ account.total_received|floatformat:2 }}</strong>
+    </article>
+    <article>
+      <span>Paid</span>
+      <strong>${{ account.total_paid|floatformat:2 }}</strong>
+    </article>
+    <article>
+      <span>Expenses</span>
+      <strong>${{ account.total_expenses|floatformat:2 }}</strong>
+    </article>
+    <article>
+      <span>Balance</span>
+      <strong>${{ account.balance|floatformat:2 }}</strong>
+    </article>
+  </section>
+  {% if account.pill_deposits or account.pill_takes %}
+    <p class="help">Balance includes daily pill deposits ${{ account.pill_deposits|floatformat:2 }} and money given back ${{ account.pill_takes|floatformat:2 }}.</p>
+  {% endif %}
+
+  <section class="account-block">
+    <h2>Details</h2>
+    <p><strong>Number:</strong> {{ account.phone|default:"Not set — add it in Settings" }}</p>
+    <p>{{ account.address|default:"No address" }}</p>
+    <p>{{ account.email|default:"No email" }}</p>
+    {% if account.notes %}<p>{{ account.notes }}</p>{% endif %}
+  </section>
+
+  <section class="history">
+    <h2>POS</h2>
+    {% if account.sale_history %}
+      <div class="table-wrap card">
+        <table>
+          <thead>
+            <tr>
+              <th>Date</th>
+              <th>Amount</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for sale in account.sale_history %}
+              <tr>
+                <td><a href="{% url 'kayd_store:pos_detail' sale.pk %}">{{ sale.sale_date }}</a></td>
+                <td>${{ sale.total|floatformat:2 }}</td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% else %}
+      <section class="card empty"><p>No charges yet.</p></section>
+    {% endif %}
+  </section>
+
+  <section class="history">
+    <h2>Customer payments</h2>
+    <p class="help">Money a customer paid on a due, into this account.</p>
+    {% if account.customer_payments.all %}
+      <div class="table-wrap card">
+        <table>
+          <thead>
+            <tr>
+              <th>Date</th>
+              <th>Customer</th>
+              <th>Amount</th>
+              <th>Notes</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for payment in account.customer_payments.all %}
+              <tr>
+                <td>{{ payment.payment_date }}</td>
+                <td><a href="{% url 'kayd_store:customer_detail' payment.customer_id %}">{{ payment.customer.name }}</a></td>
+                <td>${{ payment.amount|floatformat:2 }}</td>
+                <td>{{ payment.notes|default:"—" }}</td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% else %}
+      <section class="card empty"><p>No customer payments yet.</p></section>
+    {% endif %}
+  </section>
+
+  <section class="history">
+    <h2>Payment history</h2>
+    {% if account.payment_history %}
+      <div class="table-wrap card">
+        <table>
+          <thead>
+            <tr>
+              <th>Date</th>
+              <th>Supplier</th>
+              <th>Amount</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for payment in account.payment_history %}
+              <tr>
+                <td>
+                  {% if payment.purchase_id %}
+                    <a href="{% url 'kayd_store:purchase_detail' payment.purchase_id %}">{{ payment.payment_date }}</a>
+                  {% elif payment.stock_batch_id %}
+                    <a href="{% url 'kayd_store:stock_batch_edit' payment.stock_batch_id %}">{{ payment.payment_date }}</a>
+                  {% else %}
+                    {{ payment.payment_date }}
+                  {% endif %}
+                </td>
+                <td>{{ payment.supplier.name }}</td>
+                <td>${{ payment.amount|floatformat:2 }}</td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% else %}
+      <section class="card empty"><p>No payments yet.</p></section>
+    {% endif %}
+  </section>
+
+  <section class="history">
+    <h2>Pill fund</h2>
+    <p class="help">Dollars caught for a customer, and the dollars given back.</p>
+    {% if account.daily_entries.all %}
+      <div class="table-wrap card">
+        <table>
+          <thead>
+            <tr>
+              <th>Date</th>
+              <th>Customer</th>
+              <th>In</th>
+              <th>Out</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for entry in account.daily_entries.all %}
+              <tr>
+                <td><a href="{% url 'kayd_store:customer_detail' entry.customer_id %}">{{ entry.entry_date }}</a></td>
+                <td>{{ entry.customer.name }}</td>
+                <td>{% if entry.kind == "deposit" %}${{ entry.amount|floatformat:2 }}{% else %}—{% endif %}</td>
+                <td>{% if entry.kind == "take" %}${{ entry.amount|floatformat:2 }}{% else %}—{% endif %}</td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% else %}
+      <section class="card empty"><p>No pill fund on this account yet.</p></section>
+    {% endif %}
+  </section>
+
+  <section class="history">
+    <h2>Money given to customers</h2>
+    <p class="help">Dollars a customer borrowed. They owe it on their account.</p>
+    {% if account.customer_loans.all %}
+      <div class="table-wrap card">
+        <table>
+          <thead>
+            <tr>
+              <th>Date</th>
+              <th>Customer</th>
+              <th>Out</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for loan in account.customer_loans.all %}
+              <tr>
+                <td><a href="{% url 'kayd_store:customer_detail' loan.customer_id %}">{{ loan.loan_date }}</a></td>
+                <td>{{ loan.customer.name }}</td>
+                <td>${{ loan.amount|floatformat:2 }}</td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% else %}
+      <section class="card empty"><p>No borrowed money from this account yet.</p></section>
+    {% endif %}
+  </section>
+
+  <section class="history">
+    <h2>Expenses</h2>
+    {% if account.expense_history %}
+      <div class="table-wrap card">
+        <table>
+          <thead>
+            <tr>
+              <th>Date</th>
+              <th>Description</th>
+              <th>Amount</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for expense in account.expense_history %}
+              <tr>
+                <td>{{ expense.expense_date }}</td>
+                <td>{{ expense.description }}</td>
+                <td>${{ expense.amount|floatformat:2 }}</td>
+                <td class="row-actions">
+                  <a href="{% url 'kayd_store:expense_edit' expense.pk %}">Edit</a>
+                </td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% else %}
+      <section class="card empty"><p>No expenses yet.</p></section>
+    {% endif %}
+  </section>
+{% endblock %}

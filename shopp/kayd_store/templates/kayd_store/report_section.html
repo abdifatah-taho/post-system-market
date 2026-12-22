@@ -1,0 +1,181 @@
+{% extends "kayd_store/base.html" %}
+
+{% block title %}{{ title }} · {{ period_label }}{% endblock %}
+
+{% block content %}
+  <div class="page-head">
+    <div>
+      <h1>{{ title }}</h1>
+      <p class="intro">
+        {% if kind == "deposits" %}
+          Deposit cash. What each customer put in, what they took, what they bought, and what is still left.
+        {% elif kind == "daily_cash" %}
+          Daily cash bills for this period. Each bill is the share taken that day, such as $3 a day.
+          {{ start|date:"j M Y" }}{% if start != end %} – {{ end|date:"j M Y" }}{% endif %}
+        {% elif kind == "deposit_bills" %}
+          Each deposit is its own bill. The bill amount is the money that customer put in. This list is separate from sales bills and from the money still left.
+        {% else %}
+          {{ period_label }} · {{ start|date:"j M Y" }}{% if start != end %} – {{ end|date:"j M Y" }}{% endif %}
+        {% endif %}
+      </p>
+    </div>
+    <a class="button tiny secondary" href="{% url 'kayd_store:reports' %}?{{ report_query }}">Back to report</a>
+  </div>
+
+  {% if summaries %}
+    <section class="summary">
+      {% for item in summaries %}
+        <article>
+          <span>{{ item.label }}</span>
+          <strong>{% if item.text %}{{ item.text }}{% else %}${{ item.amount|floatformat:2 }}{% endif %}</strong>
+        </article>
+      {% endfor %}
+    </section>
+  {% else %}
+    <section class="summary summary-1">
+      <article>
+        <span>Total</span>
+        <strong>${{ total|floatformat:2 }}</strong>
+      </article>
+    </section>
+  {% endif %}
+
+  {% if kind == "deposits" %}
+    {% if people %}
+      <div class="report-detail-list">
+        {% for person in people %}
+          <article class="card report-detail-card">
+            <header>
+              <div>
+                <a href="{{ person.url }}">{{ person.name }}</a>
+                <p>Put in ${{ person.deposited|floatformat:2 }} · taken ${{ person.taken|floatformat:2 }} · bought ${{ person.bought|floatformat:2 }} · {{ person.shillings_left }} SLSh left</p>
+              </div>
+              <strong>${{ person.left|floatformat:2 }} left</strong>
+            </header>
+            <table>
+              <tbody>
+                {% for row in person.rows %}
+                  <tr>
+                    <td>{{ row.when }}</td>
+                    <td>{{ row.meta }}{% if row.left %} · {{ row.left }}{% endif %}</td>
+                    <td>${{ row.amount|floatformat:2 }}</td>
+                  </tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </article>
+        {% endfor %}
+      </div>
+    {% else %}
+      <section class="card empty"><p>No customer deposits yet.</p></section>
+    {% endif %}
+  {% elif kind == "bills" or kind == "bill_out" or kind == "bill_in" or kind == "deposit" or kind == "withdraw" or kind == "daily_cash" %}
+    {% for group in groups %}
+      <section class="history">
+        <h2>{{ group.title }} · ${{ group.total|floatformat:2 }}</h2>
+        {% if group.rows %}
+          <div class="report-detail-list">
+            {% for row in group.rows %}
+              <article class="card report-detail-card">
+                <header>
+                  <div>
+                    <a href="{{ row.url }}">{{ row.title }}</a>
+                    <p>{{ row.when }}{% if row.meta %} · {{ row.meta }}{% endif %}</p>
+                  </div>
+                  <strong>${{ row.amount|floatformat:2 }}</strong>
+                </header>
+                {% if row.paid != None %}
+                  <p class="report-detail-pay">Paid ${{ row.paid|floatformat:2 }} · still owed ${{ row.due|floatformat:2 }}{% if row.discount %} · discount ${{ row.discount|floatformat:2 }}{% endif %}</p>
+                {% endif %}
+                {% if row.note %}<p class="help">{{ row.note }}</p>{% endif %}
+                {% if row.lines %}
+                  <table>
+                    <tbody>
+                      {% for line in row.lines %}
+                        <tr>
+                          <td>{{ line.name }}</td>
+                          <td>{{ line.detail }}</td>
+                          <td>${{ line.amount|floatformat:2 }}</td>
+                        </tr>
+                      {% endfor %}
+                    </tbody>
+                  </table>
+                {% else %}
+                  <p class="help">No product lines on this bill.</p>
+                {% endif %}
+              </article>
+            {% endfor %}
+          </div>
+        {% else %}
+          <section class="card empty"><p>Nothing in this part of the period.</p></section>
+        {% endif %}
+      </section>
+    {% endfor %}
+  {% elif groups %}
+    {% for group in groups %}
+      <section class="history">
+        <h2>{{ group.title }} · ${{ group.total|floatformat:2 }}</h2>
+        {% if group.rows %}
+          <div class="table-wrap card">
+            <table>
+              <thead>
+                <tr>
+                  <th>Date</th>
+                  <th>Who</th>
+                  <th>Detail</th>
+                  <th>Amount</th>
+                </tr>
+              </thead>
+              <tbody>
+                {% for row in group.rows %}
+                  <tr>
+                    <td><a href="{{ row.url }}">{{ row.when }}</a></td>
+                    <td>{{ row.title }}</td>
+                    <td>{{ row.meta }}</td>
+                    <td>${{ row.amount|floatformat:2 }}</td>
+                  </tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+        {% else %}
+          <section class="card empty"><p>Nothing in this part of the period.</p></section>
+        {% endif %}
+      </section>
+    {% endfor %}
+    {% if kind == "net" %}<p class="help">Net cash is money in minus money out.</p>{% endif %}
+  {% elif rows %}
+    <div class="report-detail-list">
+      {% for row in rows %}
+        <article class="card report-detail-card">
+          <header>
+            <div>
+              <a href="{{ row.url }}">{{ row.title }}</a>
+              <p>{{ row.when }}{% if row.meta %} · {{ row.meta }}{% endif %}</p>
+            </div>
+            <strong>${{ row.amount|floatformat:2 }}</strong>
+          </header>
+          {% if kind == "sales" or kind == "credit" %}
+            <p class="report-detail-pay">Paid ${{ row.paid|floatformat:2 }} · still owed ${{ row.due|floatformat:2 }} · sale ${{ row.total|floatformat:2 }}</p>
+          {% endif %}
+          {% if row.note %}<p class="help">{{ row.note }}</p>{% endif %}
+          {% if row.lines %}
+            <table>
+              <tbody>
+                {% for line in row.lines %}
+                  <tr>
+                    <td>{{ line.name }}</td>
+                    <td>{{ line.detail }}</td>
+                    <td>${{ line.amount|floatformat:2 }}</td>
+                  </tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          {% endif %}
+        </article>
+      {% endfor %}
+    </div>
+  {% else %}
+    <section class="card empty"><p>Nothing in this period.</p></section>
+  {% endif %}
+{% endblock %}

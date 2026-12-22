@@ -1,0 +1,114 @@
+{% extends "kayd_store/base.html" %}
+
+{% block title %}Alerts{% endblock %}
+
+{% block content %}
+  <div class="page-head">
+    <div>
+      <h1>Alerts</h1>
+      <p class="intro">Payment reminders appear on the day you set. Low stock and expiry stay below.</p>
+    </div>
+  </div>
+
+  <section class="history">
+    <h2>Payment reminders</h2>
+    {% if reminders %}
+      <div class="table-wrap card">
+        <table>
+          <thead>
+            <tr>
+              <th>Customer</th>
+              <th>Phone</th>
+              <th>Owes</th>
+              <th>Days</th>
+              <th>Last paid</th>
+              <th>Reminded</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for row in reminders %}
+              <tr>
+                <td><a href="{% url 'kayd_store:customer_detail' row.customer.pk %}">{{ row.name }}</a></td>
+                <td>{{ row.phone|default:"—" }}</td>
+                <td>${{ row.balance|floatformat:2 }}</td>
+                <td>{% if row.days == 0 %}Today{% else %}{{ row.days }} day{{ row.days|pluralize }}{% endif %}</td>
+                <td>
+                  {% if row.last_paid_on %}
+                    {{ row.last_paid_on|date:"j M Y" }} · ${{ row.last_paid_amount|floatformat:2 }}
+                  {% else %}
+                    No payment yet
+                  {% endif %}
+                </td>
+                <td>{{ row.customer.remind_on|date:"j M Y" }}</td>
+                <td><a class="button tiny" href="{{ row.statement_url }}">Print or save</a></td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% else %}
+      <section class="card empty"><p>No payment reminders today. Set a date on the customer when you want to be reminded.</p></section>
+    {% endif %}
+  </section>
+
+  <section class="history">
+    <h2>Low stock</h2>
+    {% if low_stock %}
+      <div class="table-wrap card">
+        <table>
+          <thead>
+            <tr>
+              <th>Product</th>
+              <th>On hand</th>
+              <th>Minimum</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for product in low_stock %}
+              <tr>
+                <td><a href="{% url 'kayd_store:product_edit' product.pk %}">{{ product.name }}</a></td>
+                <td>{{ product.buy_units_on_hand }} {{ product.package_unit }}</td>
+                <td>{{ product.low_stock_min }} {{ product.package_unit }}</td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% else %}
+      <section class="card empty"><p>No low-stock alerts. Set a minimum on the product to watch it.</p></section>
+    {% endif %}
+  </section>
+
+  <section class="history">
+    <h2>Expiry</h2>
+    {% if expiring %}
+      <div class="table-wrap card">
+        <table>
+          <thead>
+            <tr>
+              <th>Product</th>
+              <th>Supplier</th>
+              <th>Expires</th>
+              <th>Days left</th>
+              <th>Still in batch</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for batch in expiring %}
+              <tr>
+                <td><a href="{% url 'kayd_store:stock_batch_edit' batch.pk %}">{{ batch.product.name }}{% if batch.stock_size %} · {{ batch.stock_size.label }}{% endif %}</a></td>
+                <td>{{ batch.supplier.name }}</td>
+                <td>{{ batch.expiry_date }}</td>
+                <td>{{ batch.days_to_expiry }}</td>
+                <td>{{ batch.quantity_left }} {{ batch.product.stock_unit }}</td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% else %}
+      <section class="card empty"><p>No batches are inside their expiry warning.</p></section>
+    {% endif %}
+  </section>
+{% endblock %}

@@ -1,0 +1,51 @@
+{% extends "kayd_store/base.html" %}
+
+{% block title %}All sales{% endblock %}
+
+{% block content %}
+  <div class="page-head">
+    <div>
+      <h1>All sales</h1>
+      <p class="intro">Every charge, grouped by date. Search a receipt number, the customer name, or their phone.</p>
+    </div>
+    <a class="button secondary" href="{% url 'kayd_store:pos' %}">Back to POS</a>
+  </div>
+  <form class="search people-search" method="get" role="search">
+    <input type="search" name="q" value="{{ query }}" placeholder="Receipt number, name, or phone…" autofocus>
+    <button type="submit">Search</button>
+  </form>
+  {% if sales %}
+    {% regroup sales by sale_date as days %}
+    <div class="sale-days">
+      {% for day in days %}
+        <section class="sale-day">
+          <h2>{{ day.grouper }}</h2>
+          <div class="sale-day-list">
+            {% for sale in day.list %}
+              <article class="sale-row">
+                <div>
+                  <a href="{% url 'kayd_store:pos_detail' sale.pk %}">#{{ sale.pk }}</a>
+                  <strong>
+                    {% if sale.customer %}{{ sale.customer.name }}{% else %}Walk-in{% endif %}
+                  </strong>
+                  <p>
+                    {% if sale.customer and sale.customer.phone %}{{ sale.customer.phone }} · {% endif %}
+                    {{ sale.payment_label }}
+                  </p>
+                </div>
+                <p class="sale-row-total">${{ sale.total|floatformat:2 }}</p>
+                <div class="person-actions">
+                  <a href="{% url 'kayd_store:pos_detail' sale.pk %}">Open</a>
+                  <a href="{% url 'kayd_store:pos_edit' sale.pk %}">Edit</a>
+                  <a href="{% url 'kayd_store:pos_invoice' sale.pk %}">Print</a>
+                </div>
+              </article>
+            {% endfor %}
+          </div>
+        </section>
+      {% endfor %}
+    </div>
+  {% else %}
+    <section class="card empty"><p>{% if query %}No sale matches that search.{% else %}No sales yet.{% endif %}</p></section>
+  {% endif %}
+{% endblock %}

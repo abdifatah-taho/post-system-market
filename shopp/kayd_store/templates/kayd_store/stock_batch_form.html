@@ -1,0 +1,65 @@
+{% extends "kayd_store/base.html" %}
+
+{% block title %}{{ title }}{% endblock %}
+
+{% block content %}
+  <div class="page-head">
+    <div>
+      <h1>{{ title }}</h1>
+      <p class="intro">This row is one batch. It adds stock and updates the supplier balance. It never merges with an older purchase.</p>
+    </div>
+  </div>
+  <form method="post" enctype="multipart/form-data" class="card form" id="batch-form">
+    {% csrf_token %}
+    {% include "kayd_store/_fields.html" %}
+    <section id="sell-prices">
+      <h2>Selling prices</h2>
+      <p class="help">Type the price for each sell size yourself. Nothing is calculated.</p>
+      <div id="sell-price-rows"></div>
+    </section>
+    <div class="actions">
+      <button type="submit">Save batch</button>
+      <a class="button secondary" href="{% url 'kayd_store:purchase_list' %}">Cancel</a>
+    </div>
+  </form>
+  {{ sell_catalog|json_script:"sell-catalog" }}
+  <script>
+    (function () {
+      const product = document.getElementById("id_product");
+      const rows = document.getElementById("sell-price-rows");
+      const sizeSelect = document.getElementById("id_stock_size");
+      const catalog = JSON.parse(document.getElementById("sell-catalog").textContent);
+      if (!product || !rows) return;
+      function render() {
+        const match = catalog.find((row) => String(row.id) === String(product.value));
+        rows.innerHTML = "";
+        if (sizeSelect) {
+          const wrap = sizeSelect.closest(".field");
+          const sizes = match && match.sizes ? match.sizes : [];
+          if (wrap) wrap.hidden = sizes.length === 0;
+          sizeSelect.required = false;
+          Array.from(sizeSelect.options).forEach((opt) => {
+            if (!opt.value) return;
+            opt.hidden = !sizes.some((size) => String(size.id) === opt.value);
+          });
+          if (!sizes.length) sizeSelect.value = "";
+          else if (sizeSelect.selectedOptions[0] && sizeSelect.selectedOptions[0].hidden) sizeSelect.value = "";
+        }
+        if (!match || !match.units.length) {
+          rows.innerHTML = "<p class=\"help\">This product has no sell sizes yet. Add them on the product.</p>";
+          return;
+        }
+        match.units.forEach((unit) => {
+          const field = document.createElement("div");
+          field.className = "field";
+          field.innerHTML =
+            "<label for=\"sell-price-" + unit.id + "\">" + unit.label + "</label>" +
+            "<input id=\"sell-price-" + unit.id + "\" name=\"sell-price-" + unit.id + "\" type=\"number\" step=\"0.01\" min=\"0\" value=\"" + unit.price + "\">";
+          rows.appendChild(field);
+        });
+      }
+      product.addEventListener("change", render);
+      render();
+    })();
+  </script>
+{% endblock %}

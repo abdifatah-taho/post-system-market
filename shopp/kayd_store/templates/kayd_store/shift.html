@@ -1,0 +1,134 @@
+{% extends "kayd_store/base.html" %}
+
+{% block title %}Shift{% endblock %}
+
+{% block content %}
+  <div class="page-head">
+    <div>
+      <h1>Shift / Shaqada</h1>
+      <p class="intro">Count the cash in the drawer when you start, sell, then count it again when you finish.</p>
+    </div>
+    <a class="button secondary" href="{% url 'kayd_store:pos' %}">POS</a>
+  </div>
+
+  {% if shift %}
+    <section class="summary">
+      <article>
+        <span>Opened by</span>
+        <strong>{{ shift.opened_by }}</strong>
+      </article>
+      <article>
+        <span>Opening cash / Khaanadda</span>
+        <strong>${{ shift.opening_cash|floatformat:2 }}</strong>
+      </article>
+      <article>
+        <span>Sales</span>
+        <strong>{{ drawer.sales_count }} · ${{ drawer.sales_total|floatformat:2 }}</strong>
+      </article>
+      <article>
+        <span>Expected in drawer / La filayo</span>
+        <strong>${{ drawer.expected|floatformat:2 }}</strong>
+      </article>
+    </section>
+
+    <section class="card">
+      <h2>This shift</h2>
+      <div class="table-wrap">
+        <table>
+          <tbody>
+            {% for till in drawer.tills %}
+              <tr>
+                <td>{{ till.name }} sales</td>
+                <td>${{ till.amount|floatformat:2 }}</td>
+              </tr>
+            {% endfor %}
+            <tr>
+              <td>Customer paid cash</td>
+              <td>${{ drawer.customer_cash|floatformat:2 }}</td>
+            </tr>
+            <tr>
+              <td>Pill fund deposited in cash</td>
+              <td>${{ drawer.pill_cash_in|floatformat:2 }}</td>
+            </tr>
+            <tr>
+              <td>Pill fund given back in cash</td>
+              <td>${{ drawer.pill_cash_out|floatformat:2 }}</td>
+            </tr>
+            <tr>
+              <td>Paid suppliers in cash</td>
+              <td>${{ drawer.supplier_cash|floatformat:2 }}</td>
+            </tr>
+            <tr>
+              <td>Cash expenses</td>
+              <td>${{ drawer.expense_cash|floatformat:2 }}</td>
+            </tr>
+            <tr>
+              <td>Cash he borrowed</td>
+              <td>${{ drawer.loan_cash|floatformat:2 }}</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <form method="post" action="{% url 'kayd_store:shift_close' %}" class="card form">
+      {% csrf_token %}
+      <h2>Close shift / Xir shaqada</h2>
+      <p class="help">Count only the cash in the drawer. Saad and eDahab stay on their accounts.</p>
+      <div class="field">
+        <label for="closing-cash">Counted cash ($) / Lacagta la tiriyay</label>
+        <input id="closing-cash" type="number" name="closing_cash" min="0" step="0.01" inputmode="decimal" required>
+      </div>
+      <div class="field">
+        <label for="closing-notes">Note / Qoraal</label>
+        <textarea id="closing-notes" name="closing_notes" rows="2"></textarea>
+      </div>
+      <button type="submit">Close shift / Xir</button>
+    </form>
+  {% else %}
+    <form method="post" action="{% url 'kayd_store:shift_open' %}" class="card form">
+      {% csrf_token %}
+      <input type="hidden" name="next" value="shift">
+      <h2>Open shift / Fur shaqada</h2>
+      <div class="field">
+        <label for="opening-cash">Cash in the drawer ($) / Lacagta khaanadda</label>
+        <input id="opening-cash" type="number" name="opening_cash" min="0" step="0.01" value="0" inputmode="decimal">
+      </div>
+      <button type="submit">Open shift / Fur</button>
+    </form>
+  {% endif %}
+
+  <section class="history">
+    <h2>Closed shifts</h2>
+    {% if history %}
+      <div class="table-wrap card">
+        <table>
+          <thead>
+            <tr>
+              <th>Opened</th>
+              <th>By</th>
+              <th>Sales</th>
+              <th>Expected</th>
+              <th>Counted</th>
+              <th>Difference</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for row in history %}
+              <tr>
+                <td>{{ row.shift.opened_at|date:"j M Y, H:i" }}</td>
+                <td>{{ row.shift.opened_by }}</td>
+                <td>{{ row.sales_count }} · ${{ row.sales_total|floatformat:2 }}</td>
+                <td>${{ row.expected|floatformat:2 }}</td>
+                <td>${{ row.shift.closing_cash|floatformat:2 }}</td>
+                <td>${{ row.difference|floatformat:2 }}</td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% else %}
+      <section class="card empty"><p>No closed shift yet.</p></section>
+    {% endif %}
+  </section>
+{% endblock %}

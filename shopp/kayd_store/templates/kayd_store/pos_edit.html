@@ -1,0 +1,169 @@
+{% extends "kayd_store/base.html" %}
+
+{% block title %}Edit sale #{{ sale.pk }}{% endblock %}
+
+{% block content %}
+  <div class="page-head">
+    <div>
+      <h1>Edit sale #{{ sale.pk }}</h1>
+      <p class="intro">
+        {{ sale.sale_date }} ·
+        {% if sale.customer %}{{ sale.customer.name }}{% else %}Walk-in{% endif %}
+        · {{ sale.payment_label }}
+      </p>
+    </div>
+    <a class="button secondary" href="{% url 'kayd_store:pos_detail' sale.pk %}">Back</a>
+  </div>
+  <form method="post" class="card form sale-edit" id="sale-edit-form">
+    {% csrf_token %}
+    <h2>Items on this receipt</h2>
+    <div id="sale-edit-items">
+      {% for row in rows %}
+        <div class="sale-edit-line">
+          <div>
+            <strong>{{ row.item.product.name }}</strong>
+            <p>{{ row.item.sold_label }}</p>
+          </div>
+          <input type="hidden" name="product-{{ row.item.pk }}" value="{{ row.item.product_id }}">
+          <input type="hidden" name="quantity-{{ row.item.pk }}" value="{{ row.item.quantity }}">
+          <input type="hidden" name="stock-size-{{ row.item.pk }}" value="{{ row.item.stock_size_id|default:'' }}">
+          <label>
+            How many
+            <input type="number" name="count-{{ row.item.pk }}" min="0.001" step="0.001" value="{{ row.item.count }}" required>
+          </label>
+          <label>
+            Price each ($)
+            <input type="number" name="price-{{ row.item.pk }}" min="0" step="0.01" value="{{ row.each }}" required>
+          </label>
+          <button type="button" class="button tiny secondary sale-edit-drop">Remove</button>
+        </div>
+      {% empty %}
+        <p class="help" id="sale-edit-empty">This receipt has no items left. Add one below.</p>
+      {% endfor %}
+    </div>
+
+    <h2>Add an item</h2>
+    <div class="sale-edit-search">
+      <label for="sale-edit-find">Product</label>
+      <input type="search" id="sale-edit-find" placeholder="Type a product name…" autocomplete="off">
+      <div id="sale-edit-results" class="sale-edit-results" hidden></div>
+    </div>
+    <div id="sale-edit-added"></div>
+
+    <div class="field">
+      <label for="id_delivered_by">Delivered by</label>
+      <input id="id_delivered_by" type="text" name="delivered_by" maxlength="120" value="{{ sale.delivered_by }}" placeholder="Who delivered? Optional">
+    </div>
+    <div class="field">
+      <label for="id_discount">Discount ($)</label>
+      <input id="id_discount" type="number" name="discount" min="0" step="0.01" value="{{ sale.discount }}">
+    </div>
+    <p class="sale-edit-total">Sale total <strong id="sale-edit-total">$0.00</strong></p>
+    <p class="help">Remove a line to take it off this sale. Search above to add another product. Saving puts the old items back in stock and takes the new ones out.</p>
+    <div class="actions">
+      <button type="submit">Save sale</button>
+    </div>
+  </form>
+  {{ catalog|json_script:"sale-edit-catalog" }}
+{% endblock %}
+
+{% block scripts %}
+  <script>
+    (function () {
+      const catalogNode = document.getElementById("sale-edit-catalog");
+      const catalog = catalogNode ? JSON.parse(catalogNode.textContent) : [];
+      const form = document.getElementById("sale-edit-form");
+      const find = document.getElementById("sale-edit-find");
+      const results = document.getElementById("sale-edit-results");
+      const added = document.getElementById("sale-edit-added");
+      const total = document.getElementById("sale-edit-total");
+      const discount = document.getElementById("id_discount");
+      let nextIndex = 0;
+
+      function money(value) {
+        return "$" + value.toFixed(2);
+      }
+
+      function refreshTotal() {
+        let gross = 0;
+        form.querySelectorAll(".sale-edit-line").forEach((row) => {
+          const count = row.querySelector("input[name^='count-'], input[name$='-count']");
+          const price = row.querySelector("input[name^='price-'], input[name$='-price']");
+          const pieces = count ? Number(count.value) : 0;
+          const each = price ? Number(price.value) : 0;
+          if (Number.isFinite(pieces) && Number.isFinite(each)) gross += pieces * each;
+        });
+        const off = discount ? Number(discount.value) : 0;
+        const net = Math.max(0, gross - (Number.isFinite(off) ? off : 0));
+        total.textContent = money(net);
+      }
+
+      function addLine(choice) {
+        const index = nextIndex;
+        nextIndex += 1;
+        const row = document.createElement("div");
+        row.className = "sale-edit-line";
+        row.innerHTML =
+          "<div><strong></strong><p></p></div>" +
+          '<input type="hidden" name="new-' + index + '-choice">' +
+          '<label>How many<input type="number" name="new-' + index + '-count" min="0.001" step="0.001" value="1" required></label>' +
+          '<label>Price each ($)<input type="number" name="new-' + index + '-price" min="0" step="0.01" required></label>' +
+          '<button type="button" class="button tiny secondary sale-edit-drop">Remove</button>';
+        row.querySelector("strong").textContent = choice.name;
+        row.querySelector("p").textContent = choice.label;
+        row.querySelector("input[type='hidden']").value = choice.value;
+        row.querySelector("input[name$='-price']").value = choice.price;
+        added.appendChild(row);
+        row.querySelector("input[name$='-count']").focus();
+        find.value = "";
+        results.hidden = true;
+        results.replaceChildren();
+        refreshTotal();
+      }
+
+      function showMatches() {
+        const query = find.value.trim().toLowerCase();
+        results.replaceChildren();
+        if (!query) {
+          results.hidden = true;
+          return;
+        }
+        const matches = catalog.filter((choice) => choice.label.toLowerCase().includes(query)).slice(0, 12);
+        if (!matches.length) {
+          const empty = document.createElement("p");
+          empty.className = "help";
+          empty.textContent = "No product matches.";
+          results.appendChild(empty);
+          results.hidden = false;
+          return;
+        }
+        matches.forEach((choice) => {
+          const button = document.createElement("button");
+          button.type = "button";
+          button.className = "sale-edit-match";
+          button.textContent = choice.label + " · $" + choice.price;
+          button.addEventListener("click", () => addLine(choice));
+          results.appendChild(button);
+        });
+        results.hidden = false;
+      }
+
+      find.addEventListener("input", showMatches);
+      find.addEventListener("keydown", (event) => {
+        if (event.key !== "Enter") return;
+        event.preventDefault();
+        const first = results.querySelector(".sale-edit-match");
+        if (first) first.click();
+      });
+      form.addEventListener("click", (event) => {
+        const button = event.target.closest(".sale-edit-drop");
+        if (!button) return;
+        const row = button.closest(".sale-edit-line");
+        if (row) row.remove();
+        refreshTotal();
+      });
+      form.addEventListener("input", refreshTotal);
+      refreshTotal();
+    })();
+  </script>
+{% endblock %}

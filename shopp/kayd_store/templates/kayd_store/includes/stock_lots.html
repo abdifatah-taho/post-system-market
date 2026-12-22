@@ -1,0 +1,12 @@
+{% load shop_money %}
+{% if product.lots %}
+  <ul class="size-stock">
+    {% for lot in product.lots %}
+      <li>
+        {% if lot.size %}<b>{{ lot.size.label }}</b> · {% endif %}
+        {% if lot.expiry %}{{ lot.expiry|date:"Y-m-d" }}{% else %}No expiry / Taariikh la'aan{% endif %}
+        · {{ lot.quantity|trim }} {{ product.stock_unit }}
+      </li>
+    {% endfor %}
+  </ul>
+{% endif %}

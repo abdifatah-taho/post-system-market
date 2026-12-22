@@ -1,0 +1,103 @@
+{% extends "kayd_store/base.html" %}
+{% load shop_money %}
+
+{% block title %}Inventory{% endblock %}
+
+{% block content %}
+  <div class="page-head">
+    <div>
+      <h1>Inventory</h1>
+      <p class="intro">Accept purchases here. Each expiry date keeps its own quantity. The POS sells the date that expires first.</p>
+    </div>
+  </div>
+  {% if incoming %}
+    <section class="history">
+      <h2>Waiting to accept / Sugaya aqbalaad</h2>
+      <div class="table-wrap card">
+        <table>
+          <thead>
+            <tr>
+              <th>Date</th>
+              <th>Supplier</th>
+              <th>Products</th>
+              <th>Status</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for purchase in incoming %}
+              <tr>
+                <td>{{ purchase.purchase_date }}</td>
+                <td>{{ purchase.supplier.name|default:"—" }}</td>
+                <td>
+                  {% for item in purchase.items.all %}
+                    {{ item.product.name }}{% if not forloop.last %}, {% endif %}
+                  {% endfor %}
+                </td>
+                <td>{{ purchase.get_status_display }}</td>
+                <td><a class="button tiny" href="{% url 'kayd_store:inventory_accept' purchase.pk %}">Accept</a></td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  {% endif %}
+  <form method="get" class="search">
+    <input type="search" name="q" value="{{ query }}" placeholder="Type first letters…">
+    <button type="submit">Search</button>
+  </form>
+  {% if products %}
+    <div class="table-wrap card">
+      <table>
+        <thead>
+          <tr>
+            <th>Product</th>
+            <th>Brand</th>
+            <th>Category</th>
+            <th>On hand</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for product in products %}
+            <tr>
+              <td><a href="{% url 'kayd_store:inventory_detail' product.pk %}">{{ product.name }}</a></td>
+              <td>{{ product.brand|default:"—" }}</td>
+              <td>{{ product.category.name }}</td>
+              <td>
+                {{ product.stock_label }}
+                {% if product.stock_sizes.all %}
+                  <ul class="size-stock">
+                    {% for size in product.stock_sizes.all %}
+                      <li>
+                        <b>{{ size.label }}</b>
+                        {% if size.cartons.all|length > 1 %}
+                          {{ size.stock_on_hand|trim }} {{ product.stock_unit }}
+                          {% for carton in size.cartons.all %}
+                            · carton {{ carton.pieces }} ${{ carton.price|floatformat:2 }}
+                          {% endfor %}
+                        {% elif size.pieces_per_carton > 1 %}
+                          {{ size.full_cartons }} cartons · {{ size.loose_bottles|trim }} loose · {{ size.stock_on_hand|trim }} {{ product.stock_unit }}
+                          {% if size.selling_price %} · bottle ${{ size.selling_price|floatformat:2 }}{% endif %}
+                          {% if size.carton_price %} · carton ${{ size.carton_price|floatformat:2 }}{% endif %}
+                        {% else %}
+                          {{ size.stock_on_hand|trim }} {{ product.stock_unit }}
+                          {% if size.selling_price %} · ${{ size.selling_price|floatformat:2 }}{% endif %}
+                        {% endif %}
+                      </li>
+                    {% endfor %}
+                  </ul>
+                {% endif %}
+                {% include "kayd_store/includes/stock_lots.html" %}
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% else %}
+    <section class="card empty">
+      <p>{% if query %}No products match that search.{% else %}No products yet.{% endif %}</p>
+    </section>
+  {% endif %}
+{% endblock %}

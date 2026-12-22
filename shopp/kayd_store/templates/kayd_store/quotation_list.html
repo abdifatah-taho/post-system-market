@@ -1,0 +1,47 @@
+{% extends "kayd_store/base.html" %}
+
+{% block title %}Quotations{% endblock %}
+
+{% block content %}
+  <div class="page-head">
+    <div>
+      <h1>Quotations</h1>
+      <p class="intro">Price offers printed on the invoice sheet. They do not take stock or change a customer account.</p>
+    </div>
+    <a class="button" href="{% url 'kayd_store:quotation_create' %}">New quotation</a>
+  </div>
+  <form class="search people-search" method="get" role="search">
+    <input type="search" name="q" value="{{ query }}" placeholder="Number, customer, or phone…" autofocus>
+    <button type="submit">Search</button>
+  </form>
+  {% if quotations %}
+    <div class="sale-day-list">
+      {% for quote in quotations %}
+        <article class="sale-row">
+          <div>
+            <a href="{% url 'kayd_store:quotation_detail' quote.pk %}">#{{ quote.pk }}</a>
+            <strong>{{ quote.party_name }}</strong>
+            <p>
+              {{ quote.quote_date }}
+              {% if quote.valid_until %} · valid until {{ quote.valid_until }}{% endif %}
+              {% if quote.customer and quote.customer.phone %} · {{ quote.customer.phone }}{% endif %}
+            </p>
+          </div>
+          <p class="sale-row-total">${{ quote.total|floatformat:2 }}</p>
+          <div class="person-actions">
+            <a href="{% url 'kayd_store:quotation_detail' quote.pk %}">Open</a>
+            <a href="{% url 'kayd_store:quotation_edit' quote.pk %}">Edit</a>
+            <form method="post" action="{% url 'kayd_store:quotation_delete' quote.pk %}" onsubmit="return confirm('Delete this quotation?');">
+              {% csrf_token %}
+              <button type="submit" class="link">Delete</button>
+            </form>
+          </div>
+        </article>
+      {% endfor %}
+    </div>
+  {% else %}
+    <section class="card empty">
+      <p>{% if query %}No quotation matches that search.{% else %}No quotations yet.{% endif %}</p>
+    </section>
+  {% endif %}
+{% endblock %}

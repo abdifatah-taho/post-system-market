@@ -1,0 +1,24 @@
+{% extends "kayd_store/base.html" %}
+
+{% block title %}{{ title }}{% endblock %}
+
+{% block content %}
+  <div class="page-head">
+    <h1>{{ title }}</h1>
+  </div>
+  {% if needs_setup %}
+    <section class="card empty">
+      <p>Add a category before adding a subcategory.</p>
+      <a class="button" href="{% url 'kayd_store:category_create' %}">Add category</a>
+    </section>
+  {% else %}
+    <form method="post" class="card form">
+      {% csrf_token %}
+      {% include "kayd_store/_fields.html" %}
+      <div class="actions">
+        <button type="submit">Save</button>
+        <a class="button secondary" href="javascript:history.back()">Cancel</a>
+      </div>
+    </form>
+  {% endif %}
+{% endblock %}

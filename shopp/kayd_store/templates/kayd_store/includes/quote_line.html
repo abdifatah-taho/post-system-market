@@ -1,0 +1,40 @@
+<div class="quote-line">
+  {{ line.id }}
+  <div class="quote-product">
+    <span>Product</span>
+    <input type="search" data-quote-find placeholder="Search product…" autocomplete="off">
+    <div class="quote-results" data-quote-results hidden></div>
+    <select class="quote-product-select" name="{{ line.product.html_name }}" id="{{ line.product.id_for_label }}" data-quote-product>
+      <option value="">Choose a product</option>
+      {% for product in products %}
+        <option value="{{ product.id }}" data-prices="{{ product.prices_json }}" {% if line.product.value|stringformat:"s" == product.id|stringformat:"s" %}selected{% endif %}>{{ product.title }}</option>
+      {% endfor %}
+    </select>
+  </div>
+  <label class="quote-price">
+    <span>Price</span>
+    <select data-quote-price>
+      <option value="">Choose a price</option>
+    </select>
+  </label>
+  <div class="quote-detail" hidden>
+    {{ line.detail }}
+  </div>
+  <label>
+    <span>Qty</span>
+    {{ line.quantity }}
+  </label>
+  <label>
+    <span>Rate</span>
+    {{ line.rate }}
+  </label>
+  <div class="quote-line-end">
+    <strong data-quote-amount></strong>
+    {% if line.DELETE %}
+      <label class="remove">{{ line.DELETE }} Remove</label>
+    {% endif %}
+  </div>
+  {% for field in line %}
+    {% for error in field.errors %}<p class="error quote-line-error">{{ error }}</p>{% endfor %}
+  {% endfor %}
+</div>

@@ -1,0 +1,108 @@
+{% extends "kayd_store/base.html" %}
+
+{% block title %}Statement · {{ customer.name }}{% endblock %}
+{% block main_class %}reports-main{% endblock %}
+
+{% block content %}
+  <div class="page-head no-print">
+    <div>
+      <h1>Statement for {{ customer.name }}</h1>
+      <p class="intro">Print this, or choose Save as PDF in the print window, then send it.</p>
+    </div>
+    <div class="head-actions">
+      <a class="button secondary" href="{% url 'kayd_store:customer_detail' customer.pk %}">Customer</a>
+      <a class="button secondary" href="{% url 'kayd_store:alerts' %}">Alerts</a>
+      <button type="button" class="button" onclick="window.print()">Print or save</button>
+    </div>
+  </div>
+
+  <article class="due-letter" id="due-letter">
+    <header>
+      <div>
+        <p class="due-shop">{{ shop.shop_name }}</p>
+        {% if shop.shop_phone %}<p>Tel {{ shop.shop_phone }}</p>{% endif %}
+      </div>
+      <div>
+        <p class="due-kind">Amount due</p>
+        <p>{{ today|date:"j M Y" }}</p>
+      </div>
+    </header>
+
+    <h2>{{ customer.name }}</h2>
+    <p>{{ customer.phone|default:"No phone" }}</p>
+    <p>{{ customer.address|default:"No address" }}</p>
+
+    <div class="stmt-line is-result {% if balance > 0 %}is-loss{% else %}is-gain{% endif %}">
+      <span>Amount owed</span>
+      <strong>${{ balance|floatformat:2 }}</strong>
+    </div>
+
+    <div class="stmt-line">
+      <span>Owed since</span>
+      <strong>{% if facts.since %}{{ facts.since|date:"j M Y" }} · {{ facts.days }} day{{ facts.days|pluralize }}{% else %}Not currently owed{% endif %}</strong>
+    </div>
+    <div class="stmt-line">
+      <span>Last payment</span>
+      <strong>
+        {% if facts.last_paid_on %}
+          {{ facts.last_paid_on|date:"j M Y" }} · ${{ facts.last_paid_amount|floatformat:2 }}{% if facts.last_paid_where %} · {{ facts.last_paid_where }}{% endif %}
+        {% else %}
+          No payment yet
+        {% endif %}
+      </strong>
+    </div>
+    {% if customer.remind_on %}
+      <div class="stmt-line">
+        <span>Pay by</span>
+        <strong>{{ customer.remind_on|date:"j M Y" }}</strong>
+      </div>
+    {% endif %}
+
+    <h3>What was bought</h3>
+    {% if sales %}
+      {% for sale in sales %}
+        <section class="due-sale">
+          <p><strong>{{ sale.sale_date|date:"j M Y" }}</strong> · Receipt #{{ sale.pk }}</p>
+          <ul>
+            {% for item in sale.items.all %}
+              <li>{{ item.product.name }} — {{ item.sold_label }} · ${{ item.line_total|floatformat:2 }}</li>
+            {% empty %}
+              <li>No lines stored</li>
+            {% endfor %}
+          </ul>
+          <p>Total ${{ sale.total|floatformat:2 }} · Paid ${{ sale.amount_paid|floatformat:2 }} · Due ${{ sale.due|floatformat:2 }}</p>
+        </section>
+      {% endfor %}
+    {% else %}
+      <p>No sales on this account.</p>
+    {% endif %}
+
+    <h3>Money he borrowed</h3>
+    {% if loans %}
+      <ul>
+        {% for loan in loans %}
+          <li>{{ loan.loan_date|date:"j M Y" }} · ${{ loan.amount|floatformat:2 }} · {{ loan.account.name }}{% if loan.notes %} · {{ loan.notes }}{% endif %}</li>
+        {% endfor %}
+      </ul>
+    {% else %}
+      <p>No borrowed money.</p>
+    {% endif %}
+
+    <h3>Payments after the sale</h3>
+    {% if payments %}
+      <ul>
+        {% for payment in payments %}
+          <li>{{ payment.payment_date|date:"j M Y" }} · ${{ payment.amount|floatformat:2 }} · {{ payment.account.name }}{% if payment.notes %} · {{ payment.notes }}{% endif %}</li>
+        {% endfor %}
+      </ul>
+    {% else %}
+      <p>No extra payments.</p>
+    {% endif %}
+
+    {% if customer.opening_balance %}
+      <p>Opening balance from the old book: ${{ customer.opening_balance|floatformat:2 }}</p>
+    {% endif %}
+
+    <p class="due-please">Please pay ${{ balance|floatformat:2 }}.</p>
+  </article>
+{% endblock %}

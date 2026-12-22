@@ -1,0 +1,45 @@
+{% extends "kayd_store/base.html" %}
+
+{% block title %}Categories{% endblock %}
+
+{% block content %}
+  <div class="page-head">
+    <div>
+      <h1>Categories</h1>
+      <p class="intro">Food, Drinks, Cleaning, and the other groups in the shop.</p>
+    </div>
+    <a class="button" href="{% url 'kayd_store:category_create' %}">Add category</a>
+  </div>
+  {% if categories %}
+    <div class="table-wrap card">
+      <table>
+        <thead>
+          <tr>
+            <th>Name</th>
+            <th>Subcategories</th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for category in categories %}
+            <tr>
+              <td>{{ category.name }}</td>
+              <td>{{ category.subcategory_count }}</td>
+              <td class="row-actions">
+                <a href="{% url 'kayd_store:category_edit' category.pk %}">Edit</a>
+                <form method="post" action="{% url 'kayd_store:category_delete' category.pk %}" onsubmit="return confirm('Delete this category?');">
+                  {% csrf_token %}
+                  <button type="submit" class="link">Delete</button>
+                </form>
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% else %}
+    <section class="card empty">
+      <p>No categories yet.</p>
+    </section>
+  {% endif %}
+{% endblock %}

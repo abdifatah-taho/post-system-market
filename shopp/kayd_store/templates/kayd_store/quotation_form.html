@@ -1,0 +1,244 @@
+{% extends "kayd_store/base.html" %}
+
+{% block title %}{% if creating %}New quotation{% else %}Edit quotation{% endif %}{% endblock %}
+
+{% block content %}
+  <div class="page-head">
+    <div>
+      <h1>{% if creating %}New quotation{% else %}Edit quotation #{{ quotation.pk }}{% endif %}</h1>
+      <p class="intro">Search a product, then pick its price. Saving a quotation does not take stock or add debt.</p>
+    </div>
+    <a class="button tiny" href="{% url 'kayd_store:quotation_list' %}">All quotations</a>
+  </div>
+  {% if needs_setup %}
+    <section class="card empty">
+      <p>Add a product before writing a quotation.</p>
+      <a class="button" href="{% url 'kayd_store:product_create' %}">Ku dar alaab</a>
+    </section>
+  {% else %}
+    <form method="post" class="card form quote-form">
+      {% csrf_token %}
+      {{ formset.management_form }}
+      {% for error in form.non_field_errors %}<p class="error">{{ error }}</p>{% endfor %}
+      {% for error in formset.non_form_errors %}<p class="error">{{ error }}</p>{% endfor %}
+      <div class="quote-meta">
+        {% for field in form %}
+          <div class="field">
+            <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+            {{ field }}
+            {% for error in field.errors %}<p class="error">{{ error }}</p>{% endfor %}
+          </div>
+        {% endfor %}
+      </div>
+      <h2>Lines</h2>
+      <div id="quote-lines">
+        {% for line in formset %}
+          {% include "kayd_store/includes/quote_line.html" %}
+        {% endfor %}
+      </div>
+      <template id="quote-empty">
+        {% include "kayd_store/includes/quote_line.html" with line=formset.empty_form %}
+      </template>
+      <div class="actions">
+        <button type="button" class="secondary" id="quote-add">Add line</button>
+        <button type="submit">Save quotation</button>
+        <a class="button secondary" href="{% url 'kayd_store:quotation_list' %}">Cancel</a>
+      </div>
+    </form>
+  {% endif %}
+{% endblock %}
+
+{% block scripts %}
+  <script>
+    (function () {
+      var list = document.getElementById("quote-lines");
+      var total = document.getElementById("id_items-TOTAL_FORMS");
+      var empty = document.getElementById("quote-empty");
+      var add = document.getElementById("quote-add");
+      if (!list || !total || !empty || !add) return;
+
+      function money(line) {
+        var qty = parseFloat(line.querySelector("[data-quote-qty]").value);
+        var rate = parseFloat(line.querySelector("[data-quote-rate]").value);
+        var out = line.querySelector("[data-quote-amount]");
+        if (!out) return;
+        if (!isFinite(qty) || !isFinite(rate)) {
+          out.textContent = "";
+          return;
+        }
+        out.textContent = "$" + (qty * rate).toFixed(2);
+      }
+
+      function refresh() {
+        list.querySelectorAll(".quote-line").forEach(money);
+      }
+
+      function armLine(line) {
+        line.classList.add("is-searchable");
+        var select = line.querySelector("[data-quote-product]");
+        var find = line.querySelector("[data-quote-find]");
+        if (select && find && select.value) {
+          var chosen = select.options[select.selectedIndex];
+          if (chosen) find.value = chosen.textContent;
+        }
+      }
+
+      function showResults(line) {
+        var select = line.querySelector("[data-quote-product]");
+        var find = line.querySelector("[data-quote-find]");
+        var results = line.querySelector("[data-quote-results]");
+        if (!select || !find || !results) return;
+        var query = (find.value || "").trim().toLowerCase();
+        results.innerHTML = "";
+        if (!query) {
+          results.hidden = true;
+          return;
+        }
+        var matches = [];
+        Array.prototype.forEach.call(select.options, function (option) {
+          if (!option.value) return;
+          if (option.textContent.toLowerCase().indexOf(query) !== -1) matches.push(option);
+        });
+        matches.slice(0, 12).forEach(function (option) {
+          var button = document.createElement("button");
+          button.type = "button";
+          button.textContent = option.textContent;
+          button.setAttribute("data-id", option.value);
+          results.appendChild(button);
+        });
+        if (!matches.length) {
+          var emptyNote = document.createElement("p");
+          emptyNote.className = "quote-results-empty";
+          emptyNote.textContent = "No product matches.";
+          results.appendChild(emptyNote);
+        }
+        results.hidden = false;
+      }
+
+      function chooseProduct(line, id) {
+        var select = line.querySelector("[data-quote-product]");
+        var find = line.querySelector("[data-quote-find]");
+        var results = line.querySelector("[data-quote-results]");
+        select.value = id;
+        var chosen = select.options[select.selectedIndex];
+        if (find) find.value = chosen ? chosen.textContent : "";
+        if (results) results.hidden = true;
+        select.dispatchEvent(new Event("change", { bubbles: true }));
+      }
+
+      add.addEventListener("click", function () {
+        var index = total.value;
+        var html = empty.innerHTML.replace(/__prefix__/g, index);
+        var holder = document.createElement("div");
+        holder.innerHTML = html.trim();
+        var line = holder.firstElementChild;
+        list.appendChild(line);
+        total.value = String(Number(index) + 1);
+        armLine(line);
+        var find = line.querySelector("[data-quote-find]");
+        if (find) find.focus();
+      });
+
+      function pricesOf(select) {
+        var option = select.options[select.selectedIndex];
+        if (!option) return [];
+        try {
+          return JSON.parse(option.getAttribute("data-prices") || "[]");
+        } catch (error) {
+          return [];
+        }
+      }
+
+      function applyPrice(line) {
+        var priceSelect = line.querySelector("[data-quote-price]");
+        var chosen = priceSelect && priceSelect.options[priceSelect.selectedIndex];
+        if (!chosen || !chosen.getAttribute("data-price")) return;
+        var rate = line.querySelector("[data-quote-rate]");
+        var detail = line.querySelector("[name$='-detail']");
+        if (rate) rate.value = chosen.getAttribute("data-price");
+        if (detail) detail.value = chosen.getAttribute("data-detail") || "";
+        money(line);
+      }
+
+      function fillPrices(line, applyFirst) {
+        var product = line.querySelector("[data-quote-product]");
+        var priceSelect = line.querySelector("[data-quote-price]");
+        if (!product || !priceSelect) return;
+        var prices = pricesOf(product);
+        var rateInput = line.querySelector("[data-quote-rate]");
+        var detailInput = line.querySelector("[name$='-detail']");
+        var current = rateInput ? rateInput.value : "";
+        var currentDetail = detailInput ? detailInput.value : "";
+        priceSelect.innerHTML = "";
+        var blank = document.createElement("option");
+        blank.value = "";
+        blank.textContent = prices.length ? "Choose a price" : "No saved price";
+        priceSelect.appendChild(blank);
+        var matched = -1;
+        prices.forEach(function (row, index) {
+          var opt = document.createElement("option");
+          opt.value = String(index);
+          opt.textContent = row.label;
+          opt.setAttribute("data-price", row.price);
+          opt.setAttribute("data-detail", row.detail || "");
+          priceSelect.appendChild(opt);
+          var samePrice = current && Number(current) === Number(row.price);
+          var sameDetail = !currentDetail || currentDetail === (row.detail || "");
+          if (matched < 0 && samePrice && sameDetail) matched = index;
+        });
+        if (applyFirst && prices.length) {
+          priceSelect.selectedIndex = 1;
+          applyPrice(line);
+          return;
+        }
+        if (matched >= 0) priceSelect.selectedIndex = matched + 1;
+      }
+
+      list.addEventListener("change", function (event) {
+        var line = event.target.closest(".quote-line");
+        if (!line) return;
+        if (event.target.closest("[data-quote-product]")) fillPrices(line, true);
+        else if (event.target.closest("[data-quote-price]")) applyPrice(line);
+        else money(line);
+      });
+
+      list.addEventListener("input", function (event) {
+        var line = event.target.closest(".quote-line");
+        if (!line) return;
+        if (event.target.matches("[data-quote-find]")) {
+          showResults(line);
+          return;
+        }
+        money(line);
+      });
+
+      list.addEventListener("click", function (event) {
+        var button = event.target.closest("[data-quote-results] button");
+        if (!button) return;
+        chooseProduct(button.closest(".quote-line"), button.getAttribute("data-id"));
+      });
+
+      list.addEventListener("keydown", function (event) {
+        var find = event.target.closest("[data-quote-find]");
+        if (!find || event.key !== "Enter") return;
+        event.preventDefault();
+        var line = find.closest(".quote-line");
+        var first = line.querySelector("[data-quote-results] button");
+        if (first) chooseProduct(line, first.getAttribute("data-id"));
+      });
+
+      document.addEventListener("click", function (event) {
+        if (event.target.closest(".quote-product")) return;
+        list.querySelectorAll("[data-quote-results]").forEach(function (results) {
+          results.hidden = true;
+        });
+      });
+
+      refresh();
+      list.querySelectorAll(".quote-line").forEach(function (line) {
+        armLine(line);
+        fillPrices(line, false);
+      });
+    })();
+  </script>
+{% endblock %}

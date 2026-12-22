@@ -1,0 +1,90 @@
+{% extends "kayd_store/base.html" %}
+
+{% block title %}Purchases{% endblock %}
+
+{% block content %}
+  <div class="page-head">
+    <div>
+      <h1>Purchases</h1>
+      <p class="intro">Buy stock from a supplier. History of all buys lives here.</p>
+    </div>
+    <a class="button" href="{% url 'kayd_store:stock_batch_create' %}">New stock purchase</a>
+  </div>
+  <section class="history">
+    <h2>Stock batches</h2>
+    <p class="help">Every purchase is its own row. A new buy never overwrites an older batch.</p>
+    {% if batches %}
+      <div class="table-wrap card">
+        <table>
+          <thead>
+            <tr>
+              <th>Date</th>
+              <th>Product</th>
+              <th>Supplier</th>
+              <th>Qty</th>
+              <th>Cost</th>
+              <th>Total</th>
+              <th>Left</th>
+              <th>Expiry</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for batch in batches %}
+              <tr>
+                <td>{{ batch.purchased_on }}</td>
+                <td>{{ batch.product.name }}</td>
+                <td>{{ batch.supplier.name }}</td>
+                <td>{{ batch.quantity }} {{ batch.product.package_unit }}</td>
+                <td>${{ batch.cost|floatformat:2 }}</td>
+                <td>${{ batch.line_total|floatformat:2 }}</td>
+                <td>{{ batch.quantity_left }} {{ batch.product.stock_unit }}</td>
+                <td>{% if batch.expiry_date %}{{ batch.expiry_date }}{% else %}—{% endif %}</td>
+                <td><a href="{% url 'kayd_store:stock_batch_edit' batch.pk %}">Edit</a></td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% else %}
+      <section class="card empty"><p>No stock batches yet.</p></section>
+    {% endif %}
+  </section>
+  {% if purchases %}
+    <div class="table-wrap card">
+      <table>
+        <thead>
+          <tr>
+            <th>Date</th>
+            <th>Supplier</th>
+            <th>Status</th>
+            <th>Total</th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for purchase in purchases %}
+            <tr>
+              <td><a href="{% url 'kayd_store:purchase_detail' purchase.pk %}">{{ purchase.purchase_date }}</a></td>
+              <td>{{ purchase.supplier.name|default:"—" }}</td>
+              <td>{{ purchase.get_status_display }}</td>
+              <td>${{ purchase.total|floatformat:2 }}</td>
+              <td class="row-actions">
+                <a href="{% url 'kayd_store:purchase_detail' purchase.pk %}">Open</a>
+                {% if purchase.status != "received" %}
+                  <a href="{% url 'kayd_store:inventory_accept' purchase.pk %}">Accept</a>
+                {% endif %}
+                <a href="{% url 'kayd_store:purchase_invoice' purchase.pk %}">Print</a>
+                <a href="{% url 'kayd_store:purchase_edit' purchase.pk %}">Edit</a>
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% elif not batches %}
+    <section class="card empty">
+      <p>No purchases yet.</p>
+    </section>
+  {% endif %}
+{% endblock %}

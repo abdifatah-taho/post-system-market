@@ -1,0 +1,55 @@
+{% extends "kayd_store/base.html" %}
+
+{% block title %}Subcategories{% endblock %}
+
+{% block content %}
+  <div class="page-head">
+    <div>
+      <h1>Subcategories</h1>
+      <p class="intro">Sugar under Food. Water under Drinks.</p>
+    </div>
+    <a class="button" href="{% url 'kayd_store:subcategory_create' %}">Add subcategory</a>
+  </div>
+  <form method="get" class="search">
+    <select name="category" onchange="this.form.submit()">
+      <option value="">All categories</option>
+      {% for category in categories %}
+        <option value="{{ category.pk }}" {% if selected_category == category.pk|stringformat:"s" %}selected{% endif %}>{{ category.name }}</option>
+      {% endfor %}
+    </select>
+  </form>
+  {% if subcategories %}
+    <div class="table-wrap card">
+      <table>
+        <thead>
+          <tr>
+            <th>Name</th>
+            <th>Category</th>
+            <th>Products</th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for subcategory in subcategories %}
+            <tr>
+              <td>{{ subcategory.name }}</td>
+              <td>{{ subcategory.category.name }}</td>
+              <td>{{ subcategory.product_count }}</td>
+              <td class="row-actions">
+                <a href="{% url 'kayd_store:subcategory_edit' subcategory.pk %}">Edit</a>
+                <form method="post" action="{% url 'kayd_store:subcategory_delete' subcategory.pk %}" onsubmit="return confirm('Delete this subcategory?');">
+                  {% csrf_token %}
+                  <button type="submit" class="link">Delete</button>
+                </form>
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% else %}
+    <section class="card empty">
+      <p>No subcategories yet.</p>
+    </section>
+  {% endif %}
+{% endblock %}

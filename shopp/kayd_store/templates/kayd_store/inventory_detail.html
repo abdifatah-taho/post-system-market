@@ -1,0 +1,155 @@
+{% extends "kayd_store/base.html" %}
+{% load shop_money %}
+
+{% block title %}{{ product.name }} stock{% endblock %}
+
+{% block content %}
+  <div class="page-head">
+    <div>
+      <h1>{{ product.name }}</h1>
+      <p class="intro">{{ product.category.name }}{% if product.brand %} · {{ product.brand }}{% endif %} · {{ product.package_equation }}</p>
+    </div>
+  </div>
+  <section class="summary">
+    <article>
+      <span>On hand</span>
+      <strong>{{ product.stock_label }}</strong>
+    </article>
+    {% for size in product.stock_sizes.all %}
+      <article>
+        <span>{{ size.label }}{% if size.selling_price %} · ${{ size.selling_price|floatformat:2 }}{% endif %}{% if size.carton_price %} · carton ${{ size.carton_price|floatformat:2 }}{% endif %}</span>
+        <strong>
+          {% if size.cartons.all|length > 1 %}
+            {{ size.stock_on_hand|trim }} {{ product.stock_unit }}
+            {% for carton in size.cartons.all %}
+              · carton {{ carton.pieces }} ${{ carton.price|floatformat:2 }}
+            {% endfor %}
+          {% elif size.pieces_per_carton > 1 %}
+            {{ size.full_cartons }} cartons · {{ size.loose_bottles|trim }} loose · {{ size.stock_on_hand|trim }} {{ product.stock_unit }}
+          {% else %}
+            {{ size.stock_on_hand|trim }} {{ product.stock_unit }}
+          {% endif %}
+        </strong>
+      </article>
+    {% endfor %}
+  </section>
+
+  {% if product.lots %}
+    <section class="card">
+      <h2>By expiry / Taariikh kasta</h2>
+      {% include "kayd_store/includes/stock_lots.html" %}
+    </section>
+  {% endif %}
+
+  {% if incoming %}
+    <section class="card">
+      <h2>Waiting to accept / Sugaya aqbalaad</h2>
+      <ul class="size-stock">
+        {% for line in incoming %}
+          <li>
+            <a href="{% url 'kayd_store:inventory_accept' line.purchase_id %}">
+              {{ line.purchase.purchase_date }} · {{ line.purchase.supplier.name|default:"No supplier" }} · {{ line.remaining|trim }} {{ line.unit }} still to accept
+            </a>
+          </li>
+        {% endfor %}
+      </ul>
+    </section>
+  {% endif %}
+
+  {% if size_forms %}
+    <section class="size-adjust">
+      <h2>Adjust each size</h2>
+      <p class="help">Change one size, such as 1kg or 500g. The other sizes stay as they are.</p>
+      <div class="size-adjust-grid">
+        {% for row in size_forms %}
+          <form method="post" class="card form">
+            {% csrf_token %}
+            <input type="hidden" name="size" value="{{ row.size.pk }}">
+            <h3>{{ row.size.label }}</h3>
+            <div class="field">
+              <label for="{{ row.form.quantity.id_for_label }}">On hand ({{ product.stock_unit }})</label>
+              {{ row.form.quantity }}
+              {% if show_errors %}
+                {% for error in row.form.quantity.errors %}<p class="error">{{ error }}</p>{% endfor %}
+              {% endif %}
+            </div>
+            <button type="submit">Save {{ row.size.label }}</button>
+          </form>
+        {% endfor %}
+      </div>
+    </section>
+  {% else %}
+    <form method="post" class="card form">
+      {% csrf_token %}
+      <h2>Set stock</h2>
+      <p class="help">Type how many {{ product.stock_unit }} are on the shelf. The POS uses this number.</p>
+      <div class="field">
+        <label for="{{ form.quantity.id_for_label }}">{{ form.quantity.label }}</label>
+        {{ form.quantity }}
+        {% if show_errors %}
+          {% for error in form.quantity.errors %}<p class="error">{{ error }}</p>{% endfor %}
+        {% endif %}
+      </div>
+      <button type="submit">Save stock</button>
+    </form>
+  {% endif %}
+
+  <section class="history">
+    <h2>Received</h2>
+    {% if receipts %}
+      <div class="table-wrap card">
+        <table>
+          <thead>
+            <tr>
+              <th>Date</th>
+              <th>Supplier</th>
+              <th>Received</th>
+              <th>Added to stock</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for line in receipts %}
+              <tr>
+                <td><a href="{% url 'kayd_store:purchase_detail' line.purchase_id %}">{{ line.purchase.purchase_date }}</a></td>
+                <td>{{ line.purchase.supplier.name|default:"—" }}</td>
+                <td>{{ line.received_quantity }} {{ line.unit }}{% if line.stock_size %} · {{ line.stock_size.label }}{% endif %}</td>
+                <td>{{ line.received_stock_label }}</td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% else %}
+      <section class="card empty"><p>Nothing received yet.</p></section>
+    {% endif %}
+  </section>
+  <section class="history">
+    <h2>Sold</h2>
+    {% if sold %}
+      <div class="table-wrap card">
+        <table>
+          <thead>
+            <tr>
+              <th>Date</th>
+              <th>Account</th>
+              <th>Sold</th>
+              <th>Total</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for line in sold %}
+              <tr>
+                <td><a href="{% url 'kayd_store:pos_detail' line.sale_id %}">{{ line.sale.sale_date }}</a></td>
+                <td>{{ line.sale.account.name }}</td>
+                <td>{{ line.sold_label }}</td>
+                <td>${{ line.line_total|floatformat:2 }}</td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% else %}
+      <section class="card empty"><p>Nothing sold yet.</p></section>
+    {% endif %}
+  </section>
+{% endblock %}

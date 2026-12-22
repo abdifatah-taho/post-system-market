@@ -1,0 +1,61 @@
+{% extends "kayd_store/base.html" %}
+
+{% block title %}Users{% endblock %}
+
+{% block content %}
+  <div class="page-head">
+    <div>
+      <h1>Users</h1>
+      <p class="intro">Add a person, then tick what they can open. A cashier can sell and look after customers. The owner keeps every page.</p>
+    </div>
+    <div class="page-tools">
+      <a class="button" href="{% url 'kayd_store:settings_user_add' %}">Add user</a>
+      <a class="button tiny secondary" href="{% url 'kayd_store:settings' %}">Settings</a>
+    </div>
+  </div>
+
+  {% if rows %}
+    <div class="table-wrap card">
+      <table>
+        <thead>
+          <tr>
+            <th>Username</th>
+            <th>Name</th>
+            <th>Email</th>
+            <th>Role</th>
+            <th>Status</th>
+            <th>Joined</th>
+            <th>Last login</th>
+            <th>Access</th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for row in rows %}
+            <tr>
+              <td>{{ row.user.username }}</td>
+              <td>{{ row.name }}</td>
+              <td>{{ row.user.email|default:"—" }}</td>
+              <td>{{ row.role }}</td>
+              <td>{% if row.active %}Active{% else %}Off{% endif %}</td>
+              <td>{{ row.user.date_joined|date:"j M Y" }}</td>
+              <td>{% if row.user.last_login %}{{ row.user.last_login|date:"j M Y, H:i" }}{% else %}Never{% endif %}</td>
+              <td>{{ row.access }}</td>
+              <td class="row-actions">
+                <a class="button tiny" href="{% url 'kayd_store:settings_user_edit' row.user.pk %}">Edit</a>
+                {% if not row.owner and row.user.pk != user.pk %}
+                  <form method="post" action="{% url 'kayd_store:settings_user_delete' row.user.pk %}" onsubmit="return confirm('Delete {{ row.user.username }}?');">
+                    {% csrf_token %}
+                    <button type="submit" class="button tiny secondary">Delete</button>
+                  </form>
+                {% endif %}
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% else %}
+    <section class="card empty"><p>No user accounts yet.</p></section>
+  {% endif %}
+{% endblock %}
